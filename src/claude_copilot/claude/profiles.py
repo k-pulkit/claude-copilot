@@ -72,8 +72,56 @@ def load_profiles() -> dict:
     return data
 
 
-def regenerate_profiles() -> None:
-    """Back up the profiles file, then replace it with the example shipped with this release."""
+# Lines in the shipped profiles.yaml that --init-profiles fills from Copilot's current limits;
+# other lines (a deliberate cap such as the claude profile's output) stay as shipped.
+LIMIT_LINES = {
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": ("# the main model's input limit", "# the smallest input limit among auto's choices"),
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": ("# the smallest output limit among the models",),
+}
+
+
+def fill_limits(text: str) -> tuple[str, str, list[str]]:
+    """The shipped profiles text with each Copilot profile's limit lines set from Copilot's
+    current model list (no credits), where the list came from, and one report line per change.
+    A limit Copilot can't give keeps the shipped value."""
+    import yaml
+
+    from ..copilot import catalog
+    from ..paths import TOKEN
+
+    if not TOKEN.exists():  # asking Copilot now would start a device login
+        return text, "the shipped file (no Copilot login yet; run --login, then --init-profiles)", []
+    _, source = catalog.load(refresh=True)
+    lines = text.splitlines(keepends=True)
+    profiles = yaml.safe_load(text)["profiles"]
+    report: dict[str, list[str]] = {}
+    current = None
+    for i, line in enumerate(lines):
+        header = re.match(r"^  ([A-Za-z0-9_.-]+):\s*$", line)
+        if header:
+            current = header.group(1)
+            continue
+        m = re.match(r"^(\s+)(CLAUDE_CODE_MAX_(CONTEXT|OUTPUT)_TOKENS): (\d+)\s+(#.*)$", line)
+        if not m or current not in profiles or m.group(5) not in LIMIT_LINES[m.group(2)]:
+            continue
+        prof = profiles[current]
+        if any(k in (prof.get("env") or {}) for k in CONNECTION):
+            continue
+        roles = {ALIASES.get(k, k): v for k, v in prof.items() if k != "env"}
+        window, output = catalog.profile_limits(roles.get("main") or roles.get("sonnet"), roles.values())
+        what, shipped = m.group(3).lower(), m.group(4)
+        value = window if what == "context" else output
+        if not value:
+            report.setdefault(current, []).append(f"{what} {shipped} (kept: Copilot didn't say)")
+            continue
+        report.setdefault(current, []).append(
+            f"{what} {value}" + ("" if str(value) == shipped else f" (shipped {shipped})"))
+        lines[i] = f"{m.group(1)}{m.group(2)}: {value}".ljust(62) + m.group(5) + "\n"
+    return "".join(lines), source, [f"{name:<10} {', '.join(parts)}" for name, parts in report.items()]
+
+
+def init_profiles() -> None:
+    """Back up the profiles file, then write this release's example with Copilot's current limits."""
     import time
 
     import yaml
@@ -83,20 +131,27 @@ def regenerate_profiles() -> None:
     shipped_text = files("claude_copilot.claude").joinpath("profiles.yaml").read_text()
     PROFILES.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     own: list[str] = []
-    if PROFILES.exists():
+    if PROFILES.exists() and PROFILES.read_text() != shipped_text:  # an untouched copy needs no backup
         backup = PROFILES.with_name(f"{PROFILES.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
         old_text = PROFILES.read_text()
         write_private(backup, old_text)  # 0600: the old file may hold a key
-        click.echo(f"backed up {PROFILES} to {backup}")
+        click.echo(f"backed up {PROFILES}\n  to {backup}")
         try:
             old = (yaml.safe_load(old_text) or {}).get("profiles") or {}
         except yaml.YAMLError:
             old = {}
         own = [n for n in old if n not in yaml.safe_load(shipped_text)["profiles"]]
-    write_private(PROFILES, shipped_text)
-    click.echo(f"wrote {PROFILES} from this release's example")
+    text, source, report = fill_limits(shipped_text)
+    stamp = (f"# Written by claude-copilot --init-profiles on {time.strftime('%Y-%m-%d %H:%M')}, "
+             f"with token limits from {source}.\n")
+    write_private(PROFILES, stamp + text)
+    names = list(yaml.safe_load(text)["profiles"])
+    click.echo(f"wrote {PROFILES}: {len(names)} profiles ({', '.join(names)})")
+    click.echo(f"token limits from {source}" + (":" if report else ""))
+    for line in report:
+        click.echo(f"  {line}")
     if own:
-        click.echo(f"not in the new file, only in the backup: {', '.join(own)} (copy them back to keep them)")
+        click.echo(f"only in the backup, not in the new file: {', '.join(own)} (copy them back to keep them)")
     state = load_state()
     if state.get("enabled"):
         click.echo(f"Claude Code still uses profile '{state.get('profile')}' as it was; "
@@ -198,6 +253,24 @@ def autostart() -> bool:
     if not isinstance(value, bool):
         raise click.ClickException(f"{PROFILES}: 'autostart' must be true or false")
     return value
+
+
+GUARD_MODEL = "claude-haiku-5.5"
+
+
+def guard() -> str | None:
+    """The Copilot model the guard hook checks actions on, or None when the guard is off.
+
+    profiles.yaml: guard: true (on, with GUARD_MODEL), false or left out (off), or a model id.
+    """
+    value = load_profiles().get("guard", False)
+    if value is False or value is None:
+        return None
+    if value is True:
+        return GUARD_MODEL
+    if isinstance(value, str) and value.strip():
+        return value.strip().removeprefix("copilot/")
+    raise click.ClickException(f"{PROFILES}: 'guard' must be true, false or a Copilot model id")
 
 
 def profile_env(name: str | None) -> tuple[str, dict, dict, dict | None]:

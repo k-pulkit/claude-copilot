@@ -8,17 +8,19 @@ A direct profile (one that sets ANTHROPIC_BASE_URL itself) needs no proxy: switc
 stops the proxy this tool started, and switching back starts it again.
 """
 import json
+import sys
 import time
 from pathlib import Path
 
 import click
 
-from ..paths import LOG, STATE, TOKEN, load_state, master_key, save_state, write_private
+from ..paths import HOME, LOG, STATE, TOKEN, load_state, master_key, save_state, write_private
 from ..copilot import catalog
 from ..proxy import autostart
 from ..proxy import server as proxy
 from .profiles import autostart as autostart_wanted
 from .profiles import ca_bundle, print_env, profile_env, resolve
+from .profiles import guard as guard_model
 
 
 # The window Claude Code assumes for a model name it doesn't know (otherwise 1M tokens), and
@@ -33,6 +35,38 @@ OUTPUT = "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
 AUTO_SERVER = "CLAUDE_CODE_AUTO_MODE_SERVER"
 AUTO_MODEL = "CLAUDE_CODE_AUTO_MODE_MODEL"
 CHECKER = "claude-haiku-5.5"
+
+
+# The guard hook (claude/guard.py) is found in settings by this part of its command.
+GUARD_MARK = "claude_copilot/claude/guard.py"
+GUARD_TOOLS = "Bash|PowerShell|WebFetch"
+
+
+def set_guard(data: dict, port: int | None, model: str | None) -> None:
+    """Remove the guard hook from Claude Code's settings, then add it back when model is set.
+
+    Other hooks in the settings are left as they are.
+    """
+    hooks = data.get("hooks") or {}
+    entries = []
+    for entry in hooks.get("PreToolUse") or []:
+        inner = [h for h in entry.get("hooks") or [] if GUARD_MARK not in str(h.get("command", ""))]
+        if inner:
+            entries.append({**entry, "hooks": inner})
+        elif not entry.get("hooks"):
+            entries.append(entry)
+    if model:
+        script = Path(__file__).with_name("guard.py")
+        command = f'"{sys.executable}" -I "{script}" --port {port} --model copilot/{model}'
+        entries.append({"matcher": GUARD_TOOLS, "hooks": [{"type": "command", "command": command, "timeout": 30}]})
+    if entries:
+        hooks["PreToolUse"] = entries
+    else:
+        hooks.pop("PreToolUse", None)
+    if hooks:
+        data["hooks"] = hooks
+    else:
+        data.pop("hooks", None)
 
 
 def read_settings(path: Path) -> dict:
@@ -75,9 +109,8 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
         # The window follows the main model (the conversation runs on it). The output setting
         # goes with every request, subagents and /model switches included, so it is the
         # smallest output limit among the profile's models.
-        outputs = [catalog.output_limit(catalog.entry(m)) for m in set(models.values())]
-        auto = {WINDOW: main and catalog.prompt_limit(main),
-                OUTPUT: min(outputs) if outputs and all(outputs) else None}
+        window, output = catalog.profile_limits(main, models.values())
+        auto = {WINDOW: window, OUTPUT: output}
         for key, value in auto.items():
             if key not in extra and value:  # the profile's own env: wins
                 extra = {**extra, key: str(value)}
@@ -116,6 +149,8 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     env.update(writes)
     for key in drops:
         env.pop(key, None)
+    guarded = None if connection else guard_model()
+    set_guard(data, port, guarded)
     write_settings(settings, data)
     switched = state.get("profile") not in (None, name)
     state["profile"] = name
@@ -132,6 +167,9 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
                    f"on {CHECKER}; Anthropic's server check can't reach Copilot)")
     if picked:
         click.echo("  (set any of these in the profile's env: to choose yourself)")
+    if guarded:
+        click.echo(f"  guard: shell commands and web fetches are checked on {guarded} first "
+                   f"(allow, ask or deny; log: {HOME / 'guard.log'})")
     if want_autostart:
         autostart.install()
     else:
@@ -150,6 +188,7 @@ def disable() -> None:
     restore(env, state["previous"], state["previous"])
     if not env:
         data.pop("env", None)
+    set_guard(data, None, None)
     write_settings(settings, data)
     click.echo(f"restored Claude Code settings ({settings})")
     if not state.get("direct"):

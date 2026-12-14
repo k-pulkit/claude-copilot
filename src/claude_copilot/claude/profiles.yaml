@@ -27,8 +27,9 @@
 # Auto mode checks each action on Anthropic's server, which never sees Copilot traffic; these
 # make Claude Code run the check itself, on Haiku 5.5 through the proxy (copilot/claude-sonnet-5
 # checks more carefully, at about 20 times the price).
-# The profiles below write all four out with the values --enable would pick on 2026-12-14.
-# Delete a line to let --enable pick it from Copilot's current limits instead.
+# The profiles below write all four out. claude-copilot --init-profiles fills in the two token
+# limits from Copilot's current model list when it writes this file; delete a line to have
+# --enable pick it from Copilot's limits each time instead.
 #
 # DIRECT. A profile's own env: may set ANTHROPIC_BASE_URL, with ANTHROPIC_API_KEY (sent as
 # x-api-key, what Anthropic's API wants) or ANTHROPIC_AUTH_TOKEN (sent as "Bearer <token>",
@@ -40,6 +41,13 @@
 # AUTOSTART. true: while enabled, a macOS login agent restarts the proxy after a reboot,
 # so Claude Code doesn't find it gone. false: run claude-copilot --start yourself.
 #
+# GUARD. Off unless set. true: --enable adds a hook to Claude Code's settings that checks each
+# shell command and web fetch on claude-haiku-5.5 (or the Copilot model named instead of true)
+# before it runs, and answers allow, ask or deny. Routine work in the project runs without a
+# prompt in any permission mode; dangerous actions are blocked; the rest asks you. It replaces
+# auto mode's check, whose local version Claude Code ends on 2027-02-16 (Copilot can't run the
+# server's). Any failure answers "ask". Decisions go to guard.log. Copilot profiles only.
+#
 # CA_BUNDLE. Only on company networks whose proxy re-signs HTTPS ("certificate check failed"):
 # the path of a PEM file with your company's CA certificate, best appended to the standard
 # list (a copy of python -m certifi's file plus your company's certificate). The login,
@@ -47,6 +55,12 @@
 
 default: hydrogen
 autostart: true
+# Guard: before each shell command or web fetch, ask a cheap model (via the proxy) whether it
+# is routine work in the project. allow: runs without a prompt; deny: blocked (rm -rf outside
+# the project, credentials, curl | sh, force-push); ask: you're prompted (push, deploy, unsure,
+# or any failure). Replaces auto mode's check on Copilot profiles. true uses claude-haiku-5.5;
+# a Copilot model id uses that model. Decisions are logged to guard.log.
+guard: false
 # ca_bundle: ~/certs/company-ca.pem
 
 env:

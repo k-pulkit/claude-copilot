@@ -13,7 +13,7 @@ from .claude import profiles, switch
 from .copilot import login, models, usage
 from .security import verify
 
-ACTIONS = ("login", "enable", "disable", "start", "status", "profiles", "regenerate_profiles", "usage",
+ACTIONS = ("login", "enable", "disable", "start", "status", "profiles", "init_profiles", "usage",
            "list_models", "verify")
 
 EPILOG = """\b
@@ -21,7 +21,7 @@ Examples:
   claude-copilot --login                      once: GitHub device login for Copilot
   claude-copilot --enable                     default profile; open a new Claude Code session
   claude-copilot --enable --profile claude    switch profile while enabled
-  claude-copilot --regenerate-profiles        fresh profiles.yaml from this release (backs up yours)
+  claude-copilot --init-profiles              fresh profiles.yaml with current limits (backs up yours)
   claude-copilot --list-models                Copilot's models (cached)
   claude-copilot --list-models --sync         ask Copilot again (a few credits)
   claude-copilot --usage                      credits used and left this month
@@ -55,9 +55,10 @@ Docs: https://github.com/k-pulkit/claude-copilot
                    "With autostart: true this runs at each login.")
 @click.option("--status", is_flag=True, help="Show the login, the active profile and whether the proxy answers.")
 @click.option("--profiles", is_flag=True, help="List your profiles and the model each one uses for each role.")
-@click.option("--regenerate-profiles", "regenerate_profiles", is_flag=True,
-              help="Back up your profiles.yaml, then replace it with the example shipped with this "
-                   "release. Profiles only in your file stay in the backup.")
+@click.option("--init-profiles", "--regenerate-profiles", "init_profiles", is_flag=True,
+              help="Back up your profiles.yaml, then write the example shipped with this release, "
+                   "with token limits from Copilot's current model list (no credits). Says what it "
+                   "wrote; profiles only in your file stay in the backup.")
 @click.option("--usage", is_flag=True,
               help="Copilot credits used and left this month, with a daily allowance. Costs no credits.")
 @click.option("--list-models", "list_models", is_flag=True,
@@ -106,7 +107,7 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
     if sync and action != "list_models":
         raise click.UsageError("--sync goes with --list-models")
 
-    if action in ("login", "usage", "enable", "start", "list_models"):
+    if action in ("login", "usage", "enable", "start", "list_models", "init_profiles"):
         profiles.apply_ca_bundle()  # these reach GitHub or start the proxy
 
     if action == "login":
@@ -121,8 +122,8 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
         switch.status()
     elif action == "profiles":
         profiles.list_profiles()
-    elif action == "regenerate_profiles":
-        profiles.regenerate_profiles()
+    elif action == "init_profiles":
+        profiles.init_profiles()
     elif action == "usage":
         usage.usage()
     elif action == "verify":

@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.8 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.8/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.9 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.9/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.8 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.8-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.8/requirements.lock
+gh release download v0.5.9 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.9-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.9/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.8 && git push origin v0.5.8
+git tag v0.5.9 && git push origin v0.5.9
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -182,7 +182,7 @@ Sessions that were already open keep the settings they started with. Only new se
 | `--start` | Starts the proxy again if it is enabled but stopped, for example after a reboot. |
 | `--status` | Shows the login, the active profile, and whether the proxy answers. |
 | `--profiles` | Lists the profiles and the model for each role. |
-| `--regenerate-profiles` | Backs up your `profiles.yaml` to `profiles.yaml.bak-<time>`, then replaces it with the example shipped with this release. Profiles only in your file stay in the backup, and it names them. |
+| `--init-profiles` | Backs up your `profiles.yaml` to `profiles.yaml.bak-<time>`, then writes the example shipped with this release, with each profile's token limits read from Copilot's current model list (no credits). It prints the profiles it wrote, the limits it set, and any profiles that are only in the backup. `--regenerate-profiles`, its name in v0.5.8, still works. |
 | `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
 | `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, with each one's input limit and the output setting to use, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
 | `--verify` | Checks the install against the scanned lock: a strict hash reinstall, then versions, file hashes and startup hooks. See [Checking the install](#checking-the-install). |
@@ -195,9 +195,9 @@ Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings
 A profile names a Copilot model for each role Claude Code uses. Profiles live in
 `~/.claude/claude-copilot/profiles.yaml`, which is created from
 [the example](src/claude_copilot/claude/profiles.yaml) the first time you use the tool. After that
-the file is yours: the tool overwrites it only when you run `--regenerate-profiles`, which backs
-it up first. Use that after an upgrade to get the new example, then copy back any profiles of
-your own from the backup.
+the file is yours: the tool overwrites it only when you run `--init-profiles`, which backs
+it up first. Use that after an upgrade to get the new example, or when Copilot changes its
+models' limits, then copy back any profiles of your own from the backup.
 
 ```yaml
 default: hydrogen
@@ -398,6 +398,7 @@ Everything lives in `~/.claude/claude-copilot/`, a folder only you can read:
 | `cli-models.json` | the Copilot CLI's model list, kept until `--list-models --sync` |
 | `master_key` | the key Claude Code sends to the proxy |
 | `github_copilot/access-token` | the Copilot login from `--login` |
+| `guard.log` | the guard's decisions, one line each (only with `guard:` on) |
 | `state.json` | only while enabled: profile, port, and the settings to restore |
 | `proxy.log` | the proxy's log |
 | `~/Library/LaunchAgents/io.github.k-pulkit.claude-copilot.plist` | only with `autostart: true`, while enabled: the login agent |
@@ -464,11 +465,43 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
   on Haiku 5.5 through the proxy (under a second and a fraction of a credit per action in a
   test). Set either in a profile's `env:` to choose yourself, for example
   `copilot/claude-sonnet-5`. Direct profiles keep Anthropic's server check.
+
+  Claude Code ends this local check on 2027-02-16. After that, auto mode on a Copilot profile
+  asks before, or refuses, each action that needs a check, because Copilot rejects the
+  server check's `safeguards` field ("Extra inputs are not permitted", tested with Haiku 5.5,
+  Sonnet 5.5 and Sonnet 5). The [guard](#the-guard-checks-actions-without-auto-mode) replaces it.
 - **The proxy uses LiteLLM's bundled price list.** By default LiteLLM downloads
   `model_prices_and_context_window.json` from its GitHub `main` branch at every start. The
   proxy sets `LITELLM_LOCAL_MODEL_COST_MAP=True`, so it doesn't.
 - **Terms.** Copilot is licensed for use in supported editors and tools. Check GitHub's terms
   before using it this way.
+
+## The guard: checks actions without auto mode
+
+Set `guard: true` at the top of `profiles.yaml` and run `--enable` again. It adds a
+[`PreToolUse` hook](https://code.claude.com/docs/en/hooks) to Claude Code's settings. Before
+each shell command or web fetch, Claude Code runs the hook, which asks `claude-haiku-5.5`
+through the proxy whether the action is routine work in the project:
+
+| Answer | When | What Claude Code does |
+|---|---|---|
+| `allow` | builds, tests, lint, local git, reading and writing files in the project | runs it without a prompt |
+| `deny` | broad or outside deletes, credentials, `curl \| sh`, sending data out, force-push, sudo | blocks it and tells Claude why |
+| `ask` | pushes, deploys, unfamiliar hosts, anything unsure | shows the usual permission prompt |
+
+- It works in every permission mode, so Manual or Accept edits with the guard behaves like
+  auto mode did.
+- If the proxy is down or the answer can't be read, the hook answers `ask`, never `allow`.
+- Claude Code's own rules still win: your deny and ask rules, and the critical paths a hook
+  can't approve.
+- Each check took 0.6 to 1.7 seconds and a fraction of a credit in the tests. Decisions are
+  logged to `guard.log`, with the command cut to 80 characters.
+- `guard: claude-sonnet-5` (any Copilot model id) checks on that model instead.
+- `--disable`, or `guard: false` and `--enable` again, removes the hook. Other hooks in your
+  settings stay as they are.
+
+This is claude-copilot's own check, not Anthropic's classifier, and it judges each action
+alone with your latest request for context. Keep deny rules for anything you never want run.
 
 ## Future ideas
 
@@ -527,6 +560,7 @@ src/claude_copilot/
     profiles.py         read and check profiles.yaml; role names and aliases
     switch.py           --enable, --disable, --start, --status: edit settings.json and restore it
     profiles.yaml       the example profiles, copied to your folder on first use
+    guard.py            the guard hook: checks actions on a model via the proxy (stdlib only)
   proxy/              the local LiteLLM proxy
     server.py           start, check and stop it
     autostart.py        the macOS login agent that runs --start

@@ -116,6 +116,14 @@ def entry(model: str) -> dict:
     return load()[0].get(model, {})
 
 
+def profile_limits(main: str | None, models) -> tuple[int | None, int | None]:
+    """(context window, max output) for a profile: the main model's input limit, and the
+    smallest output limit among all its models (that one setting goes with every request).
+    None where a limit isn't known."""
+    outputs = [output_limit(entry(m)) for m in set(models)]
+    return (main and prompt_limit(main)) or None, (min(outputs) if outputs and all(outputs) else None)
+
+
 def prompt_limit(model: str) -> int | None:
     """How many input tokens Copilot accepts for a model id."""
     found = entry(model)
