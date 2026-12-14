@@ -22,6 +22,13 @@
 # A value written as os.environ/NAME is read from your shell's variable NAME when --enable
 # runs (an error if it isn't set), so a key needn't be written in this file. --enable writes
 # the value itself into Claude Code's settings.json.
+# For Copilot profiles, two more are set when left out, so Claude Code's auto permission mode
+# works: CLAUDE_CODE_AUTO_MODE_SERVER=0 and CLAUDE_CODE_AUTO_MODE_MODEL=copilot/claude-haiku-5.5.
+# Auto mode checks each action on Anthropic's server, which never sees Copilot traffic; these
+# make Claude Code run the check itself, on Haiku 5.5 through the proxy (copilot/claude-sonnet-5
+# checks more carefully, at about 20 times the price).
+# The profiles below write all four out with the values --enable would pick on 2026-12-14.
+# Delete a line to let --enable pick it from Copilot's current limits instead.
 #
 # DIRECT. A profile's own env: may set ANTHROPIC_BASE_URL, with ANTHROPIC_API_KEY (sent as
 # x-api-key, what Anthropic's API wants) or ANTHROPIC_AUTH_TOKEN (sent as "Bearer <token>",
@@ -49,6 +56,25 @@ env:
   API_TIMEOUT_MS: 600000
 
 profiles:
+  # Straight to Anthropic's API with your API key, no Copilot. The key is read from your
+  # shell's ANTHROPIC_API_KEY when you --enable (or write it here instead of os.environ/...).
+  # Models are Anthropic model ids, used as written. Auto permission mode checks actions on
+  # Anthropic's server here, so the two auto-mode settings aren't added.
+  anthropic:
+    main: claude-sonnet-5-5
+    default: claude-sonnet-5-5
+    strong: claude-opus-5-5
+    small: claude-haiku-5-5
+    env:
+      ANTHROPIC_BASE_URL: https://api.anthropic.com
+      ANTHROPIC_API_KEY: os.environ/ANTHROPIC_API_KEY
+      # A gateway that wants a bearer token instead (and its own URL above):
+      # ANTHROPIC_AUTH_TOKEN: os.environ/YOUR_GATEWAY_TOKEN
+
+  # Everything below runs on Copilot. Numbers in brackets are Copilot credits per 1M input
+  # tokens (100 credits = $1): measured in the tests (bench/) where marked ~, else from
+  # GitHub's price list. Opus 5.5 is 400 in, 2000 out.
+
   # Best value in the tests: Hydrogen (~150) for the work, Haiku 5.5 (~12) for the small role
   # and for every subagent.
   hydrogen:
@@ -57,6 +83,11 @@ profiles:
     strong: claude-opus-5.5
     small: claude-haiku-5.5
     subagent: claude-haiku-5.5
+    env:
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 983040                  # the main model's input limit
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 65536                    # the smallest output limit among the models
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model
 
   # Claude models all the way: Sonnet 5.5 (~250) for the work, Opus 5.5 (~500) on request.
   # Subagents follow the model each one asks for (no subagent: key).
@@ -66,10 +97,49 @@ profiles:
     strong: claude-opus-5.5
     small: claude-haiku-5.5
     env:
-      # Cap replies at 32k tokens. Left out, --enable picks the smallest output limit among
-      # the profile's models from Copilot (100k here), and the main model's input limit as the
-      # context window (CLAUDE_CODE_MAX_CONTEXT_TOKENS).
-      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 200000                  # the main model's input limit
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000                    # replies capped at 32k (Copilot allows 100k here)
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model
+
+  # GPT-6.2 Sol (200, 1000 out), Copilot's "Powerful" tier at half Opus's price. Not in the
+  # tests yet.
+  sol:
+    main: gpt-6.2-sol
+    default: gpt-6.2-sol
+    strong: claude-opus-5.5
+    small: mai-code-2-flash
+    env:
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 272000                  # the main model's input limit
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 128000                   # the smallest output limit among the models
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model
+
+  # Gemini 4 Neon (300, 1500 out): stronger than Hydrogen in reviews, at twice its price.
+  # Not in the tests yet.
+  neon:
+    main: gemini-4-neon
+    default: gemini-4-neon
+    strong: claude-opus-5.5
+    small: claude-haiku-5.5
+    env:
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 200000                  # the main model's input limit
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 65536                    # the smallest output limit among the models
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model
+
+  # MAI Code 2 (50, 250 out at its sale price until May 2027), about an eighth of Opus.
+  # Reviews: good on focused fixes, weaker on changes across many files. Not in the tests yet.
+  mai:
+    main: mai-code-2
+    default: mai-code-2
+    strong: claude-opus-5.5
+    small: mai-code-2-flash
+    env:
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 922000                  # the main model's input limit
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 128000                   # the smallest output limit among the models
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model
 
   # Cheapest that still passed every test: Haiku 5.5 does the work, MAI Code 2 Flash (~4) the rest.
   cheap:
@@ -77,15 +147,26 @@ profiles:
     default: claude-haiku-5.5
     strong: gemini-4-hydrogen
     small: mai-code-2-flash
+    env:
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 100000                  # the main model's input limit
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 65536                    # the smallest output limit among the models
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model
 
-  # Copilot's auto mode: Copilot picks the model for each message you type (gpt-5.3-codex or
-  # mai-code-2-flash on 2026-12-14), at a 10% discount; the pick stays while Claude Code works
-  # on that message. /model opus still gives Opus.
+  # Copilot's auto mode: Copilot picks the model for each message you type, at a 10% discount;
+  # the pick stays while Claude Code works on that message. Its choices change over time (on
+  # 2026-12-14 they included Claude Opus 5.5, GPT-6.1 Sol and MAI Code 2 Flash); see them with
+  # claude-copilot --list-models. /model opus still gives Opus.
   auto:
     main: auto
     default: auto
     strong: claude-opus-5.5
     small: mai-code-2-flash
+    env:
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 200000                  # the smallest input limit among auto's choices
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 64000                    # the smallest output limit among the models
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model
 
   # Copilot Fusion: routed the same way as auto (Fusion's higher tiers exist only inside
   # Copilot's own apps).
@@ -94,17 +175,8 @@ profiles:
     default: fusion
     strong: claude-opus-5.5
     small: mai-code-2-flash
-
-  # Straight to Anthropic's API with your API key, no Copilot. The key is read from your
-  # shell's ANTHROPIC_API_KEY when you --enable (or write it here instead of os.environ/...).
-  # Models are Anthropic model ids, used as written.
-  anthropic:
-    main: claude-sonnet-5-5
-    default: claude-sonnet-5-5
-    strong: claude-opus-5-5
-    small: claude-haiku-5-5
     env:
-      ANTHROPIC_BASE_URL: https://api.anthropic.com
-      ANTHROPIC_API_KEY: os.environ/ANTHROPIC_API_KEY
-      # A gateway that wants a bearer token instead:
-      # ANTHROPIC_AUTH_TOKEN: your-gateway-token
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: 200000                  # the smallest input limit among auto's choices
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 64000                    # the smallest output limit among the models
+      CLAUDE_CODE_AUTO_MODE_SERVER: 0                         # auto permission mode: check actions here,
+      CLAUDE_CODE_AUTO_MODE_MODEL: copilot/claude-haiku-5.5   # on this model

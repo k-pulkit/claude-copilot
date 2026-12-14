@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.7 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.7/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.8 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.8/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.7 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.7-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.7/requirements.lock
+gh release download v0.5.8 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.8-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.8/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.7 && git push origin v0.5.7
+git tag v0.5.8 && git push origin v0.5.8
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -182,6 +182,7 @@ Sessions that were already open keep the settings they started with. Only new se
 | `--start` | Starts the proxy again if it is enabled but stopped, for example after a reboot. |
 | `--status` | Shows the login, the active profile, and whether the proxy answers. |
 | `--profiles` | Lists the profiles and the model for each role. |
+| `--regenerate-profiles` | Backs up your `profiles.yaml` to `profiles.yaml.bak-<time>`, then replaces it with the example shipped with this release. Profiles only in your file stay in the backup, and it names them. |
 | `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
 | `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, with each one's input limit and the output setting to use, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
 | `--verify` | Checks the install against the scanned lock: a strict hash reinstall, then versions, file hashes and startup hooks. See [Checking the install](#checking-the-install). |
@@ -194,7 +195,9 @@ Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings
 A profile names a Copilot model for each role Claude Code uses. Profiles live in
 `~/.claude/claude-copilot/profiles.yaml`, which is created from
 [the example](src/claude_copilot/claude/profiles.yaml) the first time you use the tool. After that
-the file is yours: the tool never overwrites it.
+the file is yours: the tool overwrites it only when you run `--regenerate-profiles`, which backs
+it up first. Use that after an upgrade to get the new example, then copy back any profiles of
+your own from the backup.
 
 ```yaml
 default: hydrogen
@@ -296,12 +299,15 @@ The example turns on two settings for every profile:
 
 | Profile | Main / default | Strong | Small | Why |
 |---|---|---|---|---|
+| `anthropic` (direct) | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Anthropic's API with your own key, no Copilot |
 | `hydrogen` (default) | Gemini 4 Hydrogen | Claude Opus 5.5 | Claude Haiku 5.5, also every subagent | best value in the tests |
 | `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout; replies capped at 32k tokens |
+| `sol` | GPT-6.2 Sol | Claude Opus 5.5 | MAI Code 2 Flash | Copilot's top tier at half Opus's price; not in the tests yet |
+| `neon` | Gemini 4 Neon | Claude Opus 5.5 | Claude Haiku 5.5 | stronger than Hydrogen in reviews, twice its price; not in the tests yet |
+| `mai` | MAI Code 2 | Claude Opus 5.5 | MAI Code 2 Flash | about an eighth of Opus at its sale price (until May 2027); weaker on large changes in reviews; not in the tests yet |
 | `cheap` | Claude Haiku 5.5 | Gemini 4 Hydrogen | MAI Code 2 Flash | lowest cost that still passed every test |
 | `auto` | Copilot picks per message | Claude Opus 5.5 | MAI Code 2 Flash | Copilot's auto mode, 10% cheaper |
 | `fusion` | Copilot picks per message | Claude Opus 5.5 | MAI Code 2 Flash | the same as `auto` here |
-| `anthropic` (direct) | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Anthropic's API with your own key, no Copilot |
 
 These profiles are always there, even when your `profiles.yaml` was made by an older release
 that didn't have them. `--profiles` marks those as "built in". A profile in your file wins over
@@ -346,12 +352,16 @@ A profile can name `auto` as a model, and Copilot then picks the model for each 
 way Copilot's own auto mode does. `fusion` works the same. Copilot's API has no model by these
 names, so the proxy does the picking (`proxy/auto_router.py`) in three steps:
 
-1. It asks Copilot's auto-mode session which models auto may use. On 2026-12-14 that was
-   `gpt-5.3-codex` and `mai-code-2-flash`, at a 10% discount.
+1. It asks Copilot's auto-mode session which models auto may use, at a 10% discount. The
+   list changes: on the morning of 2026-12-14 it was `gpt-5.3-codex` and `mai-code-2-flash`;
+   by the evening it also had Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.1 Sol and others, so
+   a message can go to an expensive model.
 2. For each message you type, it asks Copilot's router which of them fits. "Reply with OK."
    went to `mai-code-2-flash`.
 3. It sends the request to that model. The pick stays while Claude Code works through tool
-   calls for that message, so one task doesn't switch models halfway.
+   calls for that message, so one task doesn't switch models halfway. Subagents and Claude
+   Code's side requests (titles, auto permission mode's checks) keep picks of their own, so
+   they don't change the conversation's.
 
 `proxy.log` has a line for each pick. If Copilot's session or router doesn't answer, the
 proxy uses Copilot's default pick, so Claude Code keeps working. `--enable` sets the context
@@ -445,6 +455,15 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
 
   `--list-models` shows both numbers for every model, as `input` and `output`. To choose
   yourself, set either in the profile's `env:`.
+- **Auto permission mode.** Claude Code's auto mode checks each action before it runs, and
+  normally Anthropic's server does that check inside the same request. Requests through the
+  proxy go to Copilot, so the check never comes back, and Claude Code refuses each action
+  ("Auto mode can't check actions in this session"). For a Copilot profile, `--enable`
+  therefore sets `CLAUDE_CODE_AUTO_MODE_SERVER=0` and
+  `CLAUDE_CODE_AUTO_MODE_MODEL=copilot/claude-haiku-5.5`: Claude Code runs the check itself,
+  on Haiku 5.5 through the proxy (under a second and a fraction of a credit per action in a
+  test). Set either in a profile's `env:` to choose yourself, for example
+  `copilot/claude-sonnet-5`. Direct profiles keep Anthropic's server check.
 - **The proxy uses LiteLLM's bundled price list.** By default LiteLLM downloads
   `model_prices_and_context_window.json` from its GitHub `main` branch at every start. The
   proxy sets `LITELLM_LOCAL_MODEL_COST_MAP=True`, so it doesn't.

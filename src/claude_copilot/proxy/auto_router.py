@@ -86,13 +86,16 @@ def user_text(message: dict) -> str:
 
 
 def conversation_key(data: dict) -> str:
-    """Claude Code's session id, or (from other clients) a hash of the conversation's first message."""
+    """Claude Code's session id with a hash of the conversation's first message.
+
+    Subagents and Claude Code's side requests (titles, auto mode's action checks) send the same
+    session id as the main conversation; the first message tells them apart, so they don't
+    replace the main conversation's pick.
+    """
     headers = (data.get("proxy_server_request") or {}).get("headers") or {}
-    for k, v in headers.items():
-        if k.lower() == "x-claude-code-session-id" and v:
-            return v
+    session = next((v for k, v in headers.items() if k.lower() == "x-claude-code-session-id" and v), "")
     first = next((m for m in data.get("messages") or [] if m.get("role") == "user"), {})
-    return hashlib.sha256(repr(first.get("content")).encode()).hexdigest()
+    return f"{session}:{hashlib.sha256(repr(first.get('content')).encode()).hexdigest()}"
 
 
 class AutoRouter(CustomLogger):

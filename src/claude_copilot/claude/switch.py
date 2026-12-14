@@ -26,6 +26,14 @@ from .profiles import ca_bundle, print_env, profile_env, resolve
 WINDOW = "CLAUDE_CODE_MAX_CONTEXT_TOKENS"
 OUTPUT = "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
 
+# Claude Code's auto permission mode checks each action on Anthropic's server, which a Copilot
+# proxy never reaches, so every checked action is refused. These make Claude Code run the check
+# itself, on a cheap Claude model (the sonnet alias it would use otherwise may be auto or a
+# non-Claude model, which Claude Code doesn't support for the check).
+AUTO_SERVER = "CLAUDE_CODE_AUTO_MODE_SERVER"
+AUTO_MODEL = "CLAUDE_CODE_AUTO_MODE_MODEL"
+CHECKER = "claude-haiku-5.5"
+
 
 def read_settings(path: Path) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
@@ -74,6 +82,9 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
             if key not in extra and value:  # the profile's own env: wins
                 extra = {**extra, key: str(value)}
                 picked.append(key)
+    if not connection and AUTO_SERVER not in extra and AUTO_MODEL not in extra:
+        extra = {**extra, AUTO_SERVER: "0", AUTO_MODEL: f"copilot/{CHECKER}"}
+        picked.append(AUTO_MODEL)
     state = load_state()
     if state.get("enabled"):
         if Path(state["settings"]) != settings or state["port"] != port:
@@ -116,8 +127,11 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
         click.echo(f"  ({WINDOW}: Copilot's input limit for the main model, {main.removeprefix('copilot/')})")
     if OUTPUT in picked:
         click.echo(f"  ({OUTPUT}: the smallest output limit among this profile's models)")
+    if AUTO_MODEL in picked:
+        click.echo(f"  ({AUTO_SERVER}, {AUTO_MODEL}: auto permission mode checks actions itself, "
+                   f"on {CHECKER}; Anthropic's server check can't reach Copilot)")
     if picked:
-        click.echo("  (set either in the profile's env: to choose yourself)")
+        click.echo("  (set any of these in the profile's env: to choose yourself)")
     if want_autostart:
         autostart.install()
     else:

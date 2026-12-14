@@ -72,6 +72,37 @@ def load_profiles() -> dict:
     return data
 
 
+def regenerate_profiles() -> None:
+    """Back up the profiles file, then replace it with the example shipped with this release."""
+    import time
+
+    import yaml
+
+    from ..paths import write_private
+
+    shipped_text = files("claude_copilot.claude").joinpath("profiles.yaml").read_text()
+    PROFILES.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    own: list[str] = []
+    if PROFILES.exists():
+        backup = PROFILES.with_name(f"{PROFILES.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+        old_text = PROFILES.read_text()
+        write_private(backup, old_text)  # 0600: the old file may hold a key
+        click.echo(f"backed up {PROFILES} to {backup}")
+        try:
+            old = (yaml.safe_load(old_text) or {}).get("profiles") or {}
+        except yaml.YAMLError:
+            old = {}
+        own = [n for n in old if n not in yaml.safe_load(shipped_text)["profiles"]]
+    write_private(PROFILES, shipped_text)
+    click.echo(f"wrote {PROFILES} from this release's example")
+    if own:
+        click.echo(f"not in the new file, only in the backup: {', '.join(own)} (copy them back to keep them)")
+    state = load_state()
+    if state.get("enabled"):
+        click.echo(f"Claude Code still uses profile '{state.get('profile')}' as it was; "
+                   "run claude-copilot --enable --profile NAME to apply the new file")
+
+
 # A value written as os.environ/NAME is read from the environment variable NAME when --enable
 # runs (the same syntax as LiteLLM's config), so a key can stay out of profiles.yaml.
 FROM_ENV = "os.environ/"
