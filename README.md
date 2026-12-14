@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.1 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.1/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.2 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.2/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.1 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.1-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.1/requirements.lock
+gh release download v0.5.2 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.2-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.2/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.1 && git push origin v0.5.1
+git tag v0.5.2 && git push origin v0.5.2
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -183,7 +183,7 @@ Sessions that were already open keep the settings they started with. Only new se
 | `--status` | Shows the login, the active profile, and whether the proxy answers. |
 | `--profiles` | Lists the profiles and the model for each role. |
 | `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
-| `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
+| `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, with how many input tokens Copilot accepts for each, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
 | `--verify` | Checks the install against the scanned lock: a strict hash reinstall, then versions, file hashes and startup hooks. See [Checking the install](#checking-the-install). |
 
 Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings.json`). With
@@ -342,6 +342,7 @@ Everything lives in `~/.claude/claude-copilot/`, a folder only you can read:
 |---|---|
 | `profiles.yaml` | your profiles |
 | `models.json` | the cached Copilot model list (`--list-models`) |
+| `limits.json` | each Copilot model's token limits, cached for a week |
 | `master_key` | the key Claude Code sends to the proxy |
 | `github_copilot/access-token` | the Copilot login from `--login` |
 | `state.json` | only while enabled: profile, port, and the settings to restore |
@@ -387,6 +388,14 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
     company certificates even when they are trusted ("Basic Constraints of CA cert not marked
     critical"). claude-copilot is pinned to 3.12 for this reason; reinstall with
     `--python 3.12`.
+- **Context window.** Claude Code doesn't know `copilot/` model names, so it would assume a
+  window of 1M tokens and compact too late. `--enable` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS`
+  to the main model's prompt limit from Copilot's own model list (no credits): 983k for
+  `gemini-4-hydrogen`, 200k for `claude-sonnet-5.5`, 100k for `claude-haiku-5.5`.
+  `--list-models` shows the limit of every model. Claude Code has one window setting, not one
+  per role, so it follows the main model. After `/model opus` to a model with a smaller limit,
+  Copilot may refuse a long conversation; run `/compact` then. To pick the number yourself, set
+  `CLAUDE_CODE_MAX_CONTEXT_TOKENS` in the profile's `env:`.
 - **The proxy uses LiteLLM's bundled price list.** By default LiteLLM downloads
   `model_prices_and_context_window.json` from its GitHub `main` branch at every start. The
   proxy sets `LITELLM_LOCAL_MODEL_COST_MAP=True`, so it doesn't.
@@ -458,6 +467,7 @@ src/claude_copilot/
     login.py            --login: the device login
     usage.py            --usage: credits used and left
     models.py           --list-models: ask the Copilot CLI, cache the answer
+    limits.py           each model's token limits, for Claude Code's context window
     errors.py           short messages instead of tracebacks, with fixes for certificate errors
   security/
     verify.py           --verify: check the install against requirements.lock

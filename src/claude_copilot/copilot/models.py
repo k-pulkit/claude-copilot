@@ -87,7 +87,10 @@ def list_models(sync: bool) -> None:
     """Print Copilot's models grouped by provider, marking the ones your profiles use."""
     from ..claude.profiles import models_by_profile
 
+    from . import limits
+
     cache = load_models(sync)
+    window = limits.load(refresh=sync)
     used = models_by_profile()
     groups: dict[str, list[dict]] = {}
     for m in cache["models"]:
@@ -98,5 +101,7 @@ def list_models(sync: bool) -> None:
         click.echo(f"\n  {provider}")
         for m in models:
             mark = f"  ← {', '.join(used[m['id']])}" if m["id"] in used else ""
-            click.echo(f"    {m['id']:<24} {m['name']}{mark}")
-    click.echo("\nUse an id in profiles.yaml (e.g. small: claude-haiku-5.5); 'copilot/' is added for you.")
+            prompt = limits.short(window.get(m["id"], {}).get("prompt"))
+            click.echo(f"    {m['id']:<24} {prompt:>6}  {m['name']}{mark}")
+    click.echo("\nThe number is how many input tokens Copilot accepts for the model (its prompt limit).")
+    click.echo("Use an id in profiles.yaml (e.g. small: claude-haiku-5.5); 'copilot/' is added for you.")

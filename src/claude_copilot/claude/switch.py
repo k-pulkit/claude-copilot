@@ -14,10 +14,15 @@ from pathlib import Path
 import click
 
 from ..paths import STATE, TOKEN, load_state, master_key, save_state, write_private
+from ..copilot import limits
 from ..proxy import autostart
 from ..proxy import server as proxy
 from .profiles import autostart as autostart_wanted
 from .profiles import ca_bundle, print_env, profile_env
+
+
+# The window Claude Code assumes for a model name it doesn't know (otherwise 1M tokens).
+WINDOW = "CLAUDE_CODE_MAX_CONTEXT_TOKENS"
 
 
 def read_settings(path: Path) -> dict:
@@ -54,6 +59,12 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     if not connection and not TOKEN.exists():
         raise click.ClickException(f"no Copilot login at {TOKEN}; run claude-copilot --login first")
     want_autostart = autostart_wanted() and not connection
+    window_from = None
+    if not connection and WINDOW not in extra:
+        main = models.get("ANTHROPIC_MODEL") or models.get("ANTHROPIC_DEFAULT_SONNET_MODEL")
+        window = main and limits.prompt_limit(main)
+        if window:  # Claude Code would assume 1M for a copilot/ name
+            extra, window_from = {**extra, WINDOW: str(window)}, main.removeprefix("copilot/")
     state = load_state()
     if state.get("enabled"):
         if Path(state["settings"]) != settings or state["port"] != port:
@@ -92,6 +103,8 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     save_state(state)
     click.echo(f"{'switched to' if switched else 'Claude Code now uses'} profile '{name}' ({settings}):")
     print_env(models, {**(connection or {}), **extra}, "  ")
+    if window_from:
+        click.echo(f"  (the window is Copilot's prompt limit for {window_from}; set {WINDOW} in the profile's env: to change it)")
     if want_autostart:
         autostart.install()
     else:
