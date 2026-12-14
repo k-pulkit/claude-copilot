@@ -13,12 +13,14 @@ ANTHROPIC_AUTH_TOKEN) to send Claude Code somewhere other than the proxy, such a
 models are used as written and the proxy is not needed. A null value leaves the key as it was
 before --enable.
 """
+import os
 import re
 from importlib.resources import files
+from pathlib import Path
 
 import click
 
-from .paths import PROFILES, load_state
+from ..paths import PROFILES, load_state
 
 # Role -> the Claude Code env variable it sets.
 ROLES = {
@@ -53,7 +55,7 @@ def load_profiles() -> dict:
 
     if not PROFILES.exists():
         PROFILES.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        PROFILES.write_text(files("claude_copilot").joinpath("profiles.yaml").read_text())
+        PROFILES.write_text(files("claude_copilot.claude").joinpath("profiles.yaml").read_text())
         PROFILES.chmod(0o600)  # a direct profile may hold a token
     data = yaml.safe_load(PROFILES.read_text()) or {}
     if not isinstance(data.get("profiles"), dict) or not data["profiles"]:
@@ -92,6 +94,32 @@ def check_env(block, where: str, connection: bool = False) -> dict:
             raise click.ClickException(f"{where}: {key} needs a plain value")
         out[key] = str(value).lower() if isinstance(value, bool) else str(value)
     return out
+
+
+def ca_bundle() -> Path | None:
+    """The CA bundle file profiles.yaml names for company networks, or None."""
+    value = load_profiles().get("ca_bundle")
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise click.ClickException(f"{PROFILES}: 'ca_bundle' must be the path of a CA bundle file")
+    path = Path(value.strip()).expanduser()
+    if not path.is_file():
+        raise click.ClickException(f"{PROFILES}: ca_bundle {path} is not a file")
+    return path
+
+
+def apply_ca_bundle() -> Path | None:
+    """Trust the ca_bundle for this process and everything it starts (the proxy, the Copilot CLI).
+
+    SSL_CERT_FILE is what Python and LiteLLM read; NODE_EXTRA_CA_CERTS is what the Copilot CLI
+    (Node) reads. The proxy gets them through its environment, also when the login agent starts it.
+    """
+    path = ca_bundle()
+    if path:
+        os.environ["SSL_CERT_FILE"] = str(path)
+        os.environ["NODE_EXTRA_CA_CERTS"] = str(path)
+    return path
 
 
 def autostart() -> bool:
@@ -173,6 +201,7 @@ def list_profiles() -> None:
         click.echo(f"\n  {name}{'  (' + ', '.join(tags) + ')' if tags else ''}")
         print_env(models, {**(connection or {}), **extra}, "    ")
     click.echo(f"\nautostart at login: {'on' if data.get('autostart') else 'off'}")
+    click.echo(f"ca bundle: {ca_bundle() or 'none (the standard certificates)'}")
 
 
 def print_env(models: dict, extra: dict, indent: str) -> None:

@@ -27,9 +27,15 @@
 #
 # AUTOSTART. true: while enabled, a macOS login agent restarts the proxy after a reboot,
 # so Claude Code doesn't find it gone. false: run claude-copilot --start yourself.
+#
+# CA_BUNDLE. Only on company networks whose proxy re-signs HTTPS ("certificate check failed"):
+# the path of a PEM file with your company's CA certificate, best appended to the standard
+# list (a copy of python -m certifi's file plus your company's certificate). The login,
+# usage and the proxy trust it, also when the login agent starts the proxy.
 
 default: hydrogen
 autostart: true
+# ca_bundle: ~/certs/company-ca.pem
 
 env:
   # No telemetry, error reports or update checks to Anthropic (0 to turn them back on).

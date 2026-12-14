@@ -4,7 +4,7 @@
 #   install pinned:   uv tool install <this repo> -c requirements.lock
 #   check the hashes: claude-copilot --verify   (strict reinstall from this file, then file checks)
 # Made with: uv pip compile pyproject.toml --universal --generate-hashes -p 3.12 \
-#              -c <the scanned versions> -o src/claude_copilot/requirements.lock --no-header
+#              -c <the scanned versions> -o requirements.lock --no-header
 # Change it only after scanning the new versions.
 aiohappyeyeballs==2.7.1 \
     --hash=sha256:065665c041c42a5938ed220bdcd7230f22527fbec085e1853d2402c8a3615d9d \

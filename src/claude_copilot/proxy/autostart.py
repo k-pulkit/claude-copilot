@@ -12,7 +12,7 @@ from pathlib import Path
 
 import click
 
-from .paths import HOME, LOG
+from ..paths import HOME, LOG
 
 LABEL = "io.github.k-pulkit.claude-copilot"
 

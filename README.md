@@ -23,7 +23,7 @@ claude-copilot --disable                    # back to normal
 
 > **Scanned for safety.** LiteLLM, the proxy this tool runs, was hit by supply-chain attacks
 > on PyPI in 2026. So every dependency is pinned to a version that was scanned, in
-> [`requirements.lock`](src/claude_copilot/requirements.lock), with PyPI's hash for each file.
+> [`requirements.lock`](requirements.lock), with PyPI's hash for each file.
 > The scan checked that:
 >
 > - LiteLLM 1.113.4's Python code is identical to its GitHub source at that tag.
@@ -85,17 +85,20 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.5.0 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.0/src/claude_copilot/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.1 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.1/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.0 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install ./claude_copilot-0.5.0-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.0/src/claude_copilot/requirements.lock
+gh release download v0.5.1 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.1-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.1/requirements.lock
 claude-copilot --verify
 ```
+
+Keep `--python 3.12`: the lock and the scan are for Python 3.12, and uv doesn't enforce that by
+itself. To move an existing install, add `--reinstall` to the same command.
 
 Leave out `-c` and uv picks the newest versions of LiteLLM's dependencies, which nobody has
 scanned. `--verify` would then flag and replace them, but only after they were installed.
@@ -105,7 +108,7 @@ scanned. `--verify` would then flag and replace them, but only after they were i
 LiteLLM has been the target of supply-chain attacks: poisoned releases on PyPI that stole
 credentials, such as 1.82.7 and 1.82.8 in March 2026. Their malware hid in a `.pth` file,
 which Python runs at every start. So claude-copilot ships
-[`requirements.lock`](src/claude_copilot/requirements.lock), which pins every dependency to
+[`requirements.lock`](requirements.lock), which pins every dependency to
 the version that was scanned, with the sha256 of each file PyPI publishes for it.
 
 LiteLLM 1.113.4 and its dependencies were scanned in December 2026, without running them:
@@ -151,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.0 && git push origin v0.5.0
+git tag v0.5.1 && git push origin v0.5.1
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -190,12 +193,13 @@ Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings
 
 A profile names a Copilot model for each role Claude Code uses. Profiles live in
 `~/.claude/claude-copilot/profiles.yaml`, which is created from
-[the example](src/claude_copilot/profiles.yaml) the first time you use the tool. After that
+[the example](src/claude_copilot/claude/profiles.yaml) the first time you use the tool. After that
 the file is yours: the tool never overwrites it.
 
 ```yaml
 default: hydrogen
 autostart: true                  # restart the proxy at login while enabled (macOS)
+# ca_bundle: ~/certs/company-ca.pem   # only on company networks that re-sign HTTPS
 
 env:                             # extra Claude Code settings, for every profile
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
@@ -241,6 +245,7 @@ Code's default. Write plain Copilot model IDs; the `copilot/` prefix is added fo
 | `env:` (top level) | Any other Claude Code setting, as env variables, for every profile. |
 | `env:` (in a profile) | The same, for that profile only. It wins over the top level on the same name. |
 | `autostart:` | `true`: while enabled, a macOS login agent runs `claude-copilot --start` at each login, so the proxy is back after a reboot. `--disable` removes it. |
+| `ca_bundle:` | Only on company networks whose proxy re-signs HTTPS. The path of a PEM file with your company's CA certificate, which `--login`, `--usage`, `--list-models` and the proxy then trust, also when the login agent starts the proxy. See [Good to know](#good-to-know). |
 
 `--disable` puts each `env` value back to what it was before. The `env` blocks can't set the
 model settings; use the role keys for models.
@@ -355,7 +360,7 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
 - **Grok models need Copilot's other endpoint.** Copilot serves `grok-4.6` and `grok-4.7`
   only through its "responses" endpoint, so the packaged LiteLLM config routes those two there.
   If another model fails with "not accessible via the /chat/completions endpoint", give it the
-  same entry in `src/claude_copilot/config.yaml`.
+  same entry in `src/claude_copilot/proxy/config.yaml`.
 - **Gemini models ignore Claude Code's thinking setting.** LiteLLM drops `reasoning_effort`
   for them, because Copilot doesn't accept it. They still work, just without extended thinking.
 - **The `small` model isn't used for every subagent.** Claude Code's built-in Explore subagent
@@ -363,6 +368,25 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
   headless runs. A custom subagent with `"model": "haiku"` does run on `small`.
 - **The proxy's key is stored in your settings file** as plain text, while enabled. It only
   works for the local proxy.
+- **Company networks.** If `--login` says "certificate check failed", something on your
+  network (often a company proxy) is re-signing the connection to GitHub. Two things fix it:
+  - Tell claude-copilot to trust your company's certificate with `ca_bundle` in
+    `profiles.yaml`. Use a PEM file that holds the standard certificates plus your company's,
+    so that sites the proxy doesn't re-sign still work:
+
+    ```sh
+    mkdir -p ~/certs
+    cat "$(~/.local/share/uv/tools/claude-copilot/bin/python -m certifi)" company-ca.pem > ~/certs/company-ca.pem
+    ```
+
+    claude-copilot sets `SSL_CERT_FILE` (for Python and LiteLLM) and `NODE_EXTRA_CA_CERTS`
+    (for the Copilot CLI) from it, for itself and for the proxy, also when the login agent
+    starts the proxy after a reboot. An `export SSL_CERT_FILE=...` in your shell would miss
+    that case.
+  - Stay on Python 3.12. Python 3.13 checks certificates more strictly and rejects many
+    company certificates even when they are trusted ("Basic Constraints of CA cert not marked
+    critical"). claude-copilot is pinned to 3.12 for this reason; reinstall with
+    `--python 3.12`.
 - **The proxy uses LiteLLM's bundled price list.** By default LiteLLM downloads
   `model_prices_and_context_window.json` from its GitHub `main` branch at every start. The
   proxy sets `LITELLM_LOCAL_MODEL_COST_MAP=True`, so it doesn't.
@@ -415,18 +439,28 @@ bench/run_hard.sh try copilot/gemini-4-hydrogen copilot/claude-haiku-5.5 mapper
 
 ## Code
 
-The command is built with [click](https://click.palletsprojects.com/). Each module has one job:
+The command is built with [click](https://click.palletsprojects.com/). The code is grouped by
+what each part talks to:
 
-| File | What it does |
-|---|---|
-| `src/claude_copilot/cli.py` | the `claude-copilot` command: options, help text, which module to call |
-| `switch.py` | `--enable`, `--disable`, `--status`: edit Claude Code's settings and restore them |
-| `profiles.py` | read and check `profiles.yaml`; role names and aliases |
-| `copilot.py` | talk to Copilot: `--login`, `--usage`, `--list-models` |
-| `verify.py` | `--verify`: check the install against `requirements.lock` |
-| `proxy.py` | start, check and stop the LiteLLM proxy |
-| `autostart.py` | the macOS login agent that runs `--start` |
-| `paths.py` | where files live, and writing them owner-only |
-| `config.yaml` | LiteLLM's routes: `copilot/<id>` to Copilot |
-| `profiles.yaml` | the example profiles, copied to your folder on first use |
-| `requirements.lock` | every dependency pinned to its scanned version, with PyPI's hashes |
+```
+src/claude_copilot/
+  cli.py              the claude-copilot command: options, help text, which module to call
+  paths.py            where files live, and writing them owner-only
+  claude/             Claude Code's side
+    profiles.py         read and check profiles.yaml; role names and aliases
+    switch.py           --enable, --disable, --start, --status: edit settings.json and restore it
+    profiles.yaml       the example profiles, copied to your folder on first use
+  proxy/              the local LiteLLM proxy
+    server.py           start, check and stop it
+    autostart.py        the macOS login agent that runs --start
+    config.yaml         LiteLLM's routes: copilot/<id> to Copilot
+  copilot/            GitHub Copilot, called directly (not through the proxy)
+    login.py            --login: the device login
+    usage.py            --usage: credits used and left
+    models.py           --list-models: ask the Copilot CLI, cache the answer
+    errors.py           short messages instead of tracebacks, with fixes for certificate errors
+  security/
+    verify.py           --verify: check the install against requirements.lock
+requirements.lock     every dependency pinned to its scanned version, with PyPI's hashes
+                      (copied into the wheel as claude_copilot/security/requirements.lock)
+```

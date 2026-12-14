@@ -13,10 +13,11 @@ from pathlib import Path
 
 import click
 
-from . import autostart, proxy
-from .paths import STATE, TOKEN, load_state, master_key, save_state, write_private
+from ..paths import STATE, TOKEN, load_state, master_key, save_state, write_private
+from ..proxy import autostart
+from ..proxy import server as proxy
 from .profiles import autostart as autostart_wanted
-from .profiles import print_env, profile_env
+from .profiles import ca_bundle, print_env, profile_env
 
 
 def read_settings(path: Path) -> dict:
@@ -137,6 +138,9 @@ def status() -> None:
     """Print the login, the active profile and whether the proxy answers."""
     state = load_state()
     click.echo(f"Copilot login: {'yes' if TOKEN.exists() else 'no (run --login)'}")
+    bundle = ca_bundle()
+    if bundle:
+        click.echo(f"ca bundle: {bundle}")
     if not state.get("enabled"):
         click.echo("disabled")
         return

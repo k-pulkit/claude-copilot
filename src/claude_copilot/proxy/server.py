@@ -12,7 +12,7 @@ from importlib.resources import files
 
 import click
 
-from .paths import LITELLM, LOG, master_key
+from ..paths import LITELLM, LOG, master_key
 
 START_TIMEOUT = 90  # seconds; LiteLLM takes ~10-20 s to start
 
@@ -44,7 +44,7 @@ def start(port: int) -> int | None:
     if healthy(port):
         click.echo(f"proxy already answering on 127.0.0.1:{port}")
         return None
-    config = files("claude_copilot").joinpath("config.yaml")
+    config = files("claude_copilot.proxy").joinpath("config.yaml")
     # LITELLM_LOCAL_MODEL_COST_MAP: use the price list bundled with LiteLLM instead of
     # downloading it from LiteLLM's GitHub main branch at every start.
     env = dict(os.environ, LITELLM_MASTER_KEY=master_key(), LITELLM_LOCAL_MODEL_COST_MAP="True")

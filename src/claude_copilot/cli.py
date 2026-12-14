@@ -1,13 +1,17 @@
 """The claude-copilot command (click).
 
 One command with one action flag per call. The work lives in the other modules:
-switch (enable/disable/status), profiles, copilot (login, usage, models), verify, proxy, paths.
+claude/ (profiles, switch), proxy/ (server, autostart), copilot/ (login, usage, models),
+security/ (verify), and paths for the files they share.
 """
+import sys
 from pathlib import Path
 
 import click
 
-from . import copilot, profiles, switch, verify
+from .claude import profiles, switch
+from .copilot import login, models, usage
+from .security import verify
 
 ACTIONS = ("login", "enable", "disable", "start", "status", "profiles", "usage", "list_models", "verify")
 
@@ -74,6 +78,10 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
     A profile names the Copilot model for each role Claude Code uses: main, default (sonnet),
     strong (opus), small (haiku) and subagent. See --profiles and ~/.claude/claude-copilot/profiles.yaml.
     """
+    if sys.version_info[:2] != (3, 12):
+        click.echo(f"warning: running on Python {sys.version.split()[0]}; claude-copilot is made for 3.12 "
+                   "(the scanned lock; 3.13 rejects many company proxies' certificates). Reinstall: "
+                   "uv tool install --reinstall --python 3.12 <the same source>", err=True)
     chosen = [name for name in ACTIONS if actions[name]]
     if not chosen:
         click.echo(ctx.get_help())
@@ -86,8 +94,11 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
     if sync and action != "list_models":
         raise click.UsageError("--sync goes with --list-models")
 
+    if action in ("login", "usage", "enable", "start", "list_models"):
+        profiles.apply_ca_bundle()  # these reach GitHub or start the proxy
+
     if action == "login":
-        copilot.login()
+        login.login()
     elif action == "enable":
         switch.enable(port, settings_file.expanduser(), profile)
     elif action == "disable":
@@ -99,8 +110,8 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
     elif action == "profiles":
         profiles.list_profiles()
     elif action == "usage":
-        copilot.usage()
+        usage.usage()
     elif action == "verify":
         verify.verify()
     else:
-        copilot.list_models(sync)
+        models.list_models(sync)

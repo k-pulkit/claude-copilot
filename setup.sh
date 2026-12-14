@@ -16,7 +16,7 @@ fi
 
 # -c pins every dependency to the scanned versions in the lock (uv ignores its hashes here);
 # --verify then reinstalls them in strict hash mode and checks the files.
-uv tool install --editable . --python 3.12 --reinstall -c src/claude_copilot/requirements.lock
+uv tool install --editable . --python 3.12 --reinstall -c requirements.lock
 
 bin=$(uv tool dir --bin)
 case ":$PATH:" in
