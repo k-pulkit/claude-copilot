@@ -65,14 +65,14 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag:
 
 ```sh
-uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.1.0
+uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.2.0
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.1.0 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install ./claude_copilot-0.1.0-py3-none-any.whl
+gh release download v0.2.0 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install ./claude_copilot-0.2.0-py3-none-any.whl
 ```
 
 ### Making a release
