@@ -14,12 +14,12 @@ back exactly as it was.
 > [Copilot's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#github-copilot)
 > before relying on it.
 
-```sh
-claude-copilot --enable                     # Claude Code now runs on Copilot
-claude-copilot --enable --profile claude    # switch to another set of models
-claude-copilot --enable --profile anthropic # Anthropic's API with your own key, no proxy
-claude-copilot --disable                    # back to normal
-```
+| Command | What it does |
+|---|---|
+| `claude-copilot --enable` | Claude Code now runs on Copilot |
+| `claude-copilot --enable --profile claude` | switch to another set of models |
+| `claude-copilot --enable --profile anthropic` | Anthropic's API with your own key, no proxy |
+| `claude-copilot --disable` | back to normal |
 
 > **Scanned for safety.** LiteLLM, the proxy this tool runs, was hit by supply-chain attacks
 > on PyPI in 2026. So every dependency is pinned to a version that was scanned, in
@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.3 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.3/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.4 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.4/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.3 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.3-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.3/requirements.lock
+gh release download v0.5.4 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.4-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.4/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.3 && git push origin v0.5.3
+git tag v0.5.4 && git push origin v0.5.4
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -163,12 +163,12 @@ the release with the three files.
 
 ## Quick start
 
-```sh
-claude-copilot --login     # once: shows a GitHub code; approve it in your browser
-claude-copilot --enable    # start the proxy, switch Claude Code to Copilot
-claude                     # a NEW Claude Code session now uses Copilot
-claude-copilot --disable   # when you're done
-```
+Run these one at a time:
+
+1. `claude-copilot --login` once. It shows a GitHub code; approve it in your browser.
+2. `claude-copilot --enable` starts the proxy and switches Claude Code to Copilot.
+3. `claude` starts a NEW Claude Code session, which now uses Copilot.
+4. `claude-copilot --disable` when you're done.
 
 Sessions that were already open keep the settings they started with. Only new sessions switch.
 
@@ -314,10 +314,10 @@ profiles that use each model:
 
 <img src="docs/list-models.svg" alt="claude-copilot --list-models output: 30 Copilot models grouped by provider" width="640">
 
-Copilot has no command that prints its model list, so the first call asks the
-[Copilot CLI](https://github.com/github/copilot-cli) to name its models. That takes about 10
-seconds and a few credits. The answer is cached in `~/.claude/claude-copilot/models.json`, and
-`--list-models --sync` asks again.
+The list comes from Copilot's own model API, the one Copilot's apps use. Reading it costs no
+credits. It lists the models your plan offers and your organization allows, with their token
+limits. It is cached in `~/.claude/claude-copilot/models.json` for a week, and
+`--list-models --sync` reads it again.
 
 To see how much of your monthly allowance is left:
 
@@ -341,8 +341,7 @@ Everything lives in `~/.claude/claude-copilot/`, a folder only you can read:
 | File | What it is |
 |---|---|
 | `profiles.yaml` | your profiles |
-| `models.json` | the cached Copilot model list (`--list-models`) |
-| `limits.json` | each Copilot model's token limits, cached for a week |
+| `models.json` | Copilot's model list with token limits, cached for a week |
 | `master_key` | the key Claude Code sends to the proxy |
 | `github_copilot/access-token` | the Copilot login from `--login` |
 | `state.json` | only while enabled: profile, port, and the settings to restore |
@@ -381,7 +380,7 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
     ```
 
     claude-copilot sets `SSL_CERT_FILE` (for Python and LiteLLM) and `NODE_EXTRA_CA_CERTS`
-    (for the Copilot CLI) from it, for itself and for the proxy, also when the login agent
+    (for Node tools) from it, for itself and for the proxy, also when the login agent
     starts the proxy after a reboot. An `export SSL_CERT_FILE=...` in your shell would miss
     that case.
   - Stay on Python 3.12. Python 3.13 checks certificates more strictly and rejects many
@@ -472,8 +471,8 @@ src/claude_copilot/
   copilot/            GitHub Copilot, called directly (not through the proxy)
     login.py            --login: the device login
     usage.py            --usage: credits used and left
-    models.py           --list-models: ask the Copilot CLI, cache the answer
-    limits.py           each model's token limits, for Claude Code's context window
+    models.py           --list-models: print the catalog by provider
+    catalog.py          Copilot's model list and token limits, from its API (cached)
     errors.py           short messages instead of tracebacks, with fixes for certificate errors
   security/
     verify.py           --verify: check the install against requirements.lock

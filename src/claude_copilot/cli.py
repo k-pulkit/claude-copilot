@@ -21,7 +21,7 @@ Examples:
   claude-copilot --enable                     default profile; open a new Claude Code session
   claude-copilot --enable --profile claude    switch profile while enabled
   claude-copilot --list-models                Copilot's models (cached)
-  claude-copilot --list-models --sync         ask Copilot again (costs a few credits)
+  claude-copilot --list-models --sync         read Copilot's list again
   claude-copilot --usage                      credits used and left this month
   claude-copilot --start                      restart the proxy after a reboot
   claude-copilot --disable                    put Claude Code back as it was
@@ -35,7 +35,10 @@ Docs: https://github.com/k-pulkit/claude-copilot
 
 
 @click.command(
-    context_settings={"help_option_names": ["-h", "--help"], "max_content_width": 100},
+    # allow_extra_args: so a comment pasted with a command (zsh passes "# ..." on as words
+    # unless interactivecomments is set) can be ignored instead of failing the command.
+    context_settings={"help_option_names": ["-h", "--help"], "max_content_width": 100,
+                      "allow_extra_args": True},
     epilog=EPILOG,
 )
 @click.option("--login", is_flag=True,
@@ -59,7 +62,7 @@ Docs: https://github.com/k-pulkit/claude-copilot
               help="Check this install against the scanned lock of dependencies: reinstall each one "
                    "with uv in strict hash mode, then check versions, file hashes and startup hooks.")
 @click.option("--sync", is_flag=True,
-              help="With --list-models: ask Copilot again instead of using the cache. Costs a few credits.")
+              help="With --list-models: read Copilot's list again instead of using the cache. Costs no credits.")
 @click.option("--profile", metavar="NAME",
               help="With --enable: the profile to use. Default: the 'default' profile in profiles.yaml.")
 @click.option("--port", type=int, default=4100, show_default=True, help="Port for the local proxy.")
@@ -78,6 +81,10 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
     A profile names the Copilot model for each role Claude Code uses: main, default (sonnet),
     strong (opus), small (haiku) and subagent. See --profiles and ~/.claude/claude-copilot/profiles.yaml.
     """
+    if ctx.args:
+        if not ctx.args[0].startswith("#"):
+            raise click.UsageError(f"Got unexpected extra arguments ({' '.join(ctx.args)})")
+        click.echo(f"note: ignored a pasted comment: {' '.join(ctx.args)}", err=True)
     if sys.version_info[:2] != (3, 12):
         click.echo(f"warning: running on Python {sys.version.split()[0]}; claude-copilot is made for 3.12 "
                    "(the scanned lock; 3.13 rejects many company proxies' certificates). Reinstall: "

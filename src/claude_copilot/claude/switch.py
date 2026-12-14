@@ -13,8 +13,8 @@ from pathlib import Path
 
 import click
 
-from ..paths import STATE, TOKEN, load_state, master_key, save_state, write_private
-from ..copilot import limits
+from ..paths import LOG, STATE, TOKEN, load_state, master_key, save_state, write_private
+from ..copilot import catalog
 from ..proxy import autostart
 from ..proxy import server as proxy
 from .profiles import autostart as autostart_wanted
@@ -66,8 +66,8 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
         # The window follows the main model (the conversation runs on it). The output setting
         # goes with every request, subagents and /model switches included, so it is the
         # smallest output limit among the profile's models.
-        outputs = [limits.output_limit(limits.entry(m)) for m in set(models.values())]
-        auto = {WINDOW: main and limits.prompt_limit(main),
+        outputs = [catalog.output_limit(catalog.entry(m)) for m in set(models.values())]
+        auto = {WINDOW: main and catalog.prompt_limit(main),
                 OUTPUT: min(outputs) if outputs and all(outputs) else None}
         for key, value in auto.items():
             if key not in extra and value:  # the profile's own env: wins
@@ -178,3 +178,29 @@ def status() -> None:
                f"{f' (pid {pid})' if pid else ' (started outside this tool)'}")
     if not proxy.healthy(state["port"]):
         click.echo("Claude Code can't reach Copilot until the proxy runs: claude-copilot --start")
+    recent_proxy_errors()
+
+
+# What a failing request leaves in proxy.log, and what to do about it. Claude Code only shows
+# "API error, retrying", so --status reads the log for the cause.
+LOG_HINTS = [
+    ("not marked critical", "Python 3.13 rejects your company's certificate: reinstall with --python 3.12"),
+    ("CERTIFICATE_VERIFY_FAILED", "the proxy can't verify Copilot's certificate (a company proxy?): "
+                                  "set ca_bundle in profiles.yaml, then claude-copilot --enable"),
+    ("ConnectError", "the proxy can't reach Copilot: check the network or a company proxy"),
+    ("ConnectTimeout", "the proxy can't reach Copilot: check the network or a company proxy"),
+    ("Unauthorized", "Copilot refused the login: claude-copilot --login"),
+]
+
+
+def recent_proxy_errors(lines: int = 300) -> None:
+    """Point at the cause when the proxy's recent requests failed."""
+    if not LOG.exists():
+        return
+    with open(LOG, "rb") as f:
+        f.seek(max(0, LOG.stat().st_size - 200_000))
+        tail = f.read().decode(errors="replace").splitlines()[-lines:]
+    for needle, hint in LOG_HINTS:
+        if any(needle in line for line in tail):
+            click.echo(f"recent proxy errors: {hint} (log: {LOG})")
+            return

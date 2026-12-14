@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="881" height="1002" viewBox="0 0 881 1002">
-<rect width="881" height="1002" rx="10" fill="#1e1f24"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="816" height="1002" viewBox="0 0 816 1002">
+<rect width="816" height="1002" rx="10" fill="#1e1f24"/>
 <circle cx="22" cy="18" r="6" fill="#ff5f57"/><circle cx="42" cy="18" r="6" fill="#febc2e"/><circle cx="62" cy="18" r="6" fill="#28c840"/>
-<text x="440.5" y="22" fill="#8b8d97" font-family="Menlo,Consolas,monospace" font-size="12" text-anchor="middle">claude-copilot --list-models</text>
+<text x="408.0" y="22" fill="#8b8d97" font-family="Menlo,Consolas,monospace" font-size="12" text-anchor="middle">claude-copilot --list-models</text>
 <g font-family="Menlo,Consolas,DejaVu Sans Mono,monospace" font-size="13.5" xml:space="preserve" style="white-space:pre">
 <text xml:space="preserve" x="18" y="52" fill="#7ee787">$ claude-copilot --list-models</text>
-<text xml:space="preserve" x="18" y="71" fill="#8b8d97">Copilot models (30, fetched 2026-12-14T03:06:56; refresh with --list-models --sync):</text>
+<text xml:space="preserve" x="18" y="71" fill="#8b8d97">Copilot models (30, read 2026-12-14T10:56:34; refresh with --list-models --sync):</text>
 <text xml:space="preserve" x="18" y="90" fill="#8b8d97"></text>
 <text xml:space="preserve" x="18" y="109" fill="#e6e6e6">    model                     <tspan fill="#d2a8ff">input</tspan> <tspan fill="#ffa657">output</tspan>  name</text>
 <text xml:space="preserve" x="18" y="128" fill="#8b8d97"></text>
@@ -26,7 +26,7 @@
 <text xml:space="preserve" x="18" y="432" fill="#e6e6e6">    gemini-4-neon              <tspan fill="#d2a8ff">200k</tspan>    <tspan fill="#ffa657">66k</tspan>  Gemini 4 Neon</text>
 <text xml:space="preserve" x="18" y="451" fill="#8b8d97"></text>
 <text xml:space="preserve" x="18" y="470" fill="#79c0ff">  OpenAI</text>
-<text xml:space="preserve" x="18" y="489" fill="#e6e6e6">    gpt-5.3-codex              <tspan fill="#d2a8ff">272k</tspan>   <tspan fill="#ffa657">128k</tspan>  GPT-5.3 Codex</text>
+<text xml:space="preserve" x="18" y="489" fill="#e6e6e6">    gpt-5.3-codex              <tspan fill="#d2a8ff">272k</tspan>   <tspan fill="#ffa657">128k</tspan>  GPT-5.3-Codex</text>
 <text xml:space="preserve" x="18" y="508" fill="#e6e6e6">    gpt-5.6-luna               <tspan fill="#d2a8ff">200k</tspan>   <tspan fill="#ffa657">128k</tspan>  GPT-5.6 Luna</text>
 <text xml:space="preserve" x="18" y="527" fill="#e6e6e6">    gpt-5.6-sol                <tspan fill="#d2a8ff">272k</tspan>   <tspan fill="#ffa657">128k</tspan>  GPT-5.6 Sol</text>
 <text xml:space="preserve" x="18" y="546" fill="#e6e6e6">    gpt-6-astra                <tspan fill="#d2a8ff">272k</tspan>   <tspan fill="#ffa657">128k</tspan>  GPT-6 Astra</text>
@@ -46,12 +46,12 @@
 <text xml:space="preserve" x="18" y="812" fill="#e6e6e6">    kimi-k3                    <tspan fill="#d2a8ff">918k</tspan>   <tspan fill="#ffa657">131k</tspan>  Kimi K3</text>
 <text xml:space="preserve" x="18" y="831" fill="#8b8d97"></text>
 <text xml:space="preserve" x="18" y="850" fill="#79c0ff">  Microsoft</text>
-<text xml:space="preserve" x="18" y="869" fill="#e6e6e6">    mai-code-1.1-flash         <tspan fill="#d2a8ff">128k</tspan>   <tspan fill="#ffa657">128k</tspan>  MAI Code 1.1 Flash</text>
+<text xml:space="preserve" x="18" y="869" fill="#e6e6e6">    mai-code-1.1-flash         <tspan fill="#d2a8ff">128k</tspan>   <tspan fill="#ffa657">128k</tspan>  MAI-Code-1.1-Flash</text>
 <text xml:space="preserve" x="18" y="888" fill="#e6e6e6">    mai-code-2                 <tspan fill="#d2a8ff">922k</tspan>   <tspan fill="#ffa657">128k</tspan>  MAI Code 2</text>
 <text xml:space="preserve" x="18" y="907" fill="#e6e6e6">    mai-code-2-flash           <tspan fill="#d2a8ff">922k</tspan>   <tspan fill="#ffa657">128k</tspan>  MAI Code 2 Flash<tspan fill="#f2cc60">  ← cheap</tspan></text>
 <text xml:space="preserve" x="18" y="926" fill="#8b8d97"></text>
 <text xml:space="preserve" x="18" y="945" fill="#8b8d97">input: tokens Copilot accepts per request; --enable sets the main model&#x27;s as the context window.</text>
-<text xml:space="preserve" x="18" y="964" fill="#8b8d97">output: the most to set as CLAUDE_CODE_MAX_OUTPUT_TOKENS in a profile&#x27;s env: (fits after a full prompt).</text>
+<text xml:space="preserve" x="18" y="964" fill="#8b8d97">output: the most to set as CLAUDE_CODE_MAX_OUTPUT_TOKENS (fits after a full prompt).</text>
 <text xml:space="preserve" x="18" y="983" fill="#8b8d97">Use an id in profiles.yaml (e.g. small: claude-haiku-5.5); &#x27;copilot/&#x27; is added for you.</text>
 </g>
 </svg>

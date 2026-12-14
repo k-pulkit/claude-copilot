@@ -21,7 +21,6 @@ STATE = HOME / "state.json"
 LOG = HOME / "proxy.log"
 PROFILES = HOME / "profiles.yaml"
 MODELS_CACHE = HOME / "models.json"
-LIMITS_CACHE = HOME / "limits.json"
 
 # LiteLLM reads the Copilot login from GITHUB_COPILOT_TOKEN_DIR; keep it with the rest of our
 # files. Set here, at import, so both --login and the proxy we start see the same folder.
