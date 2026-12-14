@@ -45,7 +45,7 @@ Before every change, your settings file is copied to `settings.json.bak-<time>`.
 Needs macOS or Linux and a GitHub Copilot plan.
 
 ```sh
-git clone <this repo> ~/Dev/claude-copilot
+git clone git@github.com:k-pulkit/claude-copilot.git ~/Dev/claude-copilot
 ~/Dev/claude-copilot/setup.sh
 ```
 
