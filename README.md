@@ -29,7 +29,8 @@ Claude Code ──► LiteLLM proxy (127.0.0.1:4100) ──► GitHub Copilot
 ```
 
 - **`--enable`** starts [LiteLLM](https://github.com/BerriAI/litellm) on `127.0.0.1:4100`.
-  Only this Mac can reach it. Then it writes a few settings into the `env` block of
+  It listens on your computer's own address only, so other devices on your network can't
+  connect to it. Then it writes a few settings into the `env` block of
   `~/.claude/settings.json`: the proxy's address, its key, and the model for each role.
 - **Claude Code** sends its requests to the proxy, with model names like
   `copilot/gemini-4-hydrogen`.
@@ -107,6 +108,7 @@ Sessions that were already open keep the settings they started with. Only new se
 | `--status` | Shows the login, the active profile, and whether the proxy answers. |
 | `--profiles` | Lists the profiles and the model for each role. |
 | `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
+| `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
 
 Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings.json`). With
 `--settings /tmp/x.json`, you can try everything without touching your real settings.
@@ -165,8 +167,15 @@ cached input costs about 5%. Your plan's numbers and its model list may differ.
 | 400–500 | `claude-opus-5.5`, `gpt-5.6-sol` |
 | 1000+ | `claude-fable-5.x`, `gpt-6.x-astra` |
 
-To list what your plan offers, ask the Copilot CLI:
-`copilot --silent -p "list all available model ids in json"`. This costs a few credits.
+To see what your plan offers, run `claude-copilot --list-models`. The arrows mark the
+profiles that use each model:
+
+<img src="docs/list-models.svg" alt="claude-copilot --list-models output: 30 Copilot models grouped by provider" width="640">
+
+Copilot has no command that prints its model list, so the first call asks the
+[Copilot CLI](https://github.com/github/copilot-cli) to name its models. That takes about 10
+seconds and a few credits. The answer is cached in `~/.claude/claude-copilot/models.json`, and
+`--list-models --sync` asks again.
 
 To see how much of your monthly allowance is left:
 
@@ -190,6 +199,7 @@ Everything lives in `~/.claude/claude-copilot/`, a folder only you can read:
 | File | What it is |
 |---|---|
 | `profiles.yaml` | your profiles |
+| `models.json` | the cached Copilot model list (`--list-models`) |
 | `master_key` | the key Claude Code sends to the proxy |
 | `github_copilot/access-token` | the Copilot login from `--login` |
 | `state.json` | only while enabled: profile, port, and the settings to restore |
@@ -204,6 +214,10 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
   subagents, multi-file refactors.
 - **Prompt caching works through the proxy.** In the tests, 55–85% of input tokens came from
   cache, which keeps costs down in long sessions.
+- **Grok models need Copilot's other endpoint.** Copilot serves `grok-4.6` and `grok-4.7`
+  only through its "responses" endpoint, so the packaged LiteLLM config routes those two there.
+  If another model fails with "not accessible via the /chat/completions endpoint", give it the
+  same entry in `src/claude_copilot/config.yaml`.
 - **Gemini models ignore Claude Code's thinking setting.** LiteLLM drops `reasoning_effort`
   for them, because Copilot doesn't accept it. They still work, just without extended thinking.
 - **The `small` model isn't used for every subagent.** Claude Code's built-in Explore subagent
@@ -232,3 +246,18 @@ go to `bench/runs/`, which isn't committed.
 ```sh
 bench/run_hard.sh try copilot/gemini-4-hydrogen copilot/claude-haiku-5.5 mapper
 ```
+
+## Code
+
+The command is built with [click](https://click.palletsprojects.com/). Each module has one job:
+
+| File | What it does |
+|---|---|
+| `src/claude_copilot/cli.py` | the `claude-copilot` command: options, help text, which module to call |
+| `switch.py` | `--enable`, `--disable`, `--status`: edit Claude Code's settings and restore them |
+| `profiles.py` | read and check `profiles.yaml`; role names and aliases |
+| `copilot.py` | talk to Copilot: `--login`, `--usage`, `--list-models` |
+| `proxy.py` | start, check and stop the LiteLLM proxy |
+| `paths.py` | where files live, and writing them owner-only |
+| `config.yaml` | LiteLLM's routes: `copilot/<id>` to Copilot |
+| `profiles.yaml` | the example profiles, copied to your folder on first use |
