@@ -45,7 +45,9 @@ def start(port: int) -> int | None:
         click.echo(f"proxy already answering on 127.0.0.1:{port}")
         return None
     config = files("claude_copilot").joinpath("config.yaml")
-    env = dict(os.environ, LITELLM_MASTER_KEY=master_key())
+    # LITELLM_LOCAL_MODEL_COST_MAP: use the price list bundled with LiteLLM instead of
+    # downloading it from LiteLLM's GitHub main branch at every start.
+    env = dict(os.environ, LITELLM_MASTER_KEY=master_key(), LITELLM_LOCAL_MODEL_COST_MAP="True")
     LOG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     log = open(LOG, "a")
     proc = subprocess.Popen(

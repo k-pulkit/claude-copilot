@@ -14,7 +14,9 @@ if ! command -v uv >/dev/null 2>&1; then
   fi
 fi
 
-uv tool install --editable . --python 3.12 --reinstall
+# -c pins every dependency to the scanned versions in the lock (uv ignores its hashes here);
+# --verify then reinstalls them in strict hash mode and checks the files.
+uv tool install --editable . --python 3.12 --reinstall -c src/claude_copilot/requirements.lock
 
 bin=$(uv tool dir --bin)
 case ":$PATH:" in
@@ -22,6 +24,8 @@ case ":$PATH:" in
   *) echo "note: $bin is not on your PATH; run 'uv tool update-shell' and open a new terminal" ;;
 esac
 
+echo
+"$bin/claude-copilot" --verify
 echo
 "$bin/claude-copilot" --status
 echo

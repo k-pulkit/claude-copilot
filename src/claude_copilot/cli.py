@@ -1,15 +1,15 @@
 """The claude-copilot command (click).
 
 One command with one action flag per call. The work lives in the other modules:
-switch (enable/disable/status), profiles, copilot (login, usage, models), proxy, paths.
+switch (enable/disable/status), profiles, copilot (login, usage, models), verify, proxy, paths.
 """
 from pathlib import Path
 
 import click
 
-from . import copilot, profiles, switch
+from . import copilot, profiles, switch, verify
 
-ACTIONS = ("login", "enable", "disable", "start", "status", "profiles", "usage", "list_models")
+ACTIONS = ("login", "enable", "disable", "start", "status", "profiles", "usage", "list_models", "verify")
 
 EPILOG = """\b
 Examples:
@@ -21,6 +21,7 @@ Examples:
   claude-copilot --usage                      credits used and left this month
   claude-copilot --start                      restart the proxy after a reboot
   claude-copilot --disable                    put Claude Code back as it was
+  claude-copilot --verify                     check the install against the scanned lock
 
 \b
 Files live in ~/.claude/claude-copilot/ (set CLAUDE_COPILOT_HOME to move them):
@@ -50,6 +51,9 @@ Docs: https://github.com/k-pulkit/claude-copilot
 @click.option("--list-models", "list_models", is_flag=True,
               help="List the Copilot models you can use, grouped by provider, marking the ones your "
                    "profiles use. Cached after the first call.")
+@click.option("--verify", is_flag=True,
+              help="Check this install against the scanned lock of dependencies: reinstall each one "
+                   "with uv in strict hash mode, then check versions, file hashes and startup hooks.")
 @click.option("--sync", is_flag=True,
               help="With --list-models: ask Copilot again instead of using the cache. Costs a few credits.")
 @click.option("--profile", metavar="NAME",
@@ -96,5 +100,7 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
         profiles.list_profiles()
     elif action == "usage":
         copilot.usage()
+    elif action == "verify":
+        verify.verify()
     else:
         copilot.list_models(sync)

@@ -28,9 +28,10 @@ jobs:
       - name: Build wheel and source package
         run: uv build
 
-      - name: Check the wheel installs and runs
+      - name: Check the wheel installs, matches the lock and runs
         run: |
-          uv tool install dist/*.whl --python 3.12
+          uv tool install dist/*.whl --python 3.12 -c src/claude_copilot/requirements.lock
+          claude-copilot --verify
           claude-copilot --help
           CLAUDE_COPILOT_HOME="$RUNNER_TEMP/cc" claude-copilot --profiles
 

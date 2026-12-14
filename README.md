@@ -21,6 +21,20 @@ claude-copilot --enable --profile anthropic # Anthropic's API with your own key,
 claude-copilot --disable                    # back to normal
 ```
 
+> **Scanned for safety.** LiteLLM, the proxy this tool runs, was hit by supply-chain attacks
+> on PyPI in 2026. So every dependency is pinned to a version that was scanned, in
+> [`requirements.lock`](src/claude_copilot/requirements.lock), with PyPI's hash for each file.
+> The scan checked that:
+>
+> - LiteLLM 1.113.4's Python code is identical to its GitHub source at that tag.
+> - Every installed file matches the hash in its wheel.
+> - No package adds code that runs at Python startup (the trick the 2026 attacks used).
+> - No package in the environment has a known advisory or malware report in [OSV](https://osv.dev).
+>
+> `claude-copilot --verify` checks your own install against that scan at any time: PyPI's
+> hashes, the locked versions, unchanged files and no startup code. See
+> [Checking the install](#checking-the-install).
+
 ## How it works
 
 ```
@@ -56,7 +70,9 @@ git clone https://github.com/k-pulkit/claude-copilot.git ~/Dev/claude-copilot
 
 `setup.sh` installs [uv](https://docs.astral.sh/uv/) with Homebrew if it's missing. Then it
 installs the `claude-copilot` command with `uv tool install --editable`, so edits in the repo
-apply at once. It's safe to run again.
+apply at once, with every dependency pinned to the scanned versions in the lock. Last, it runs
+`claude-copilot --verify` (see [Checking the install](#checking-the-install)). It's safe to
+run again.
 
 ### From a release, without cloning
 
@@ -66,30 +82,81 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 - `claude_copilot-<version>.tar.gz`: the source package
 - `claude-copilot-<version>.zip`: the whole repo, including `bench/` and `setup.sh`
 
-Install a version straight from the tag:
+Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.4.0
+uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.5.0 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.0/src/claude_copilot/requirements.lock
+claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.4.0 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install ./claude_copilot-0.4.0-py3-none-any.whl
+gh release download v0.5.0 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install ./claude_copilot-0.5.0-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.0/src/claude_copilot/requirements.lock
+claude-copilot --verify
 ```
+
+Leave out `-c` and uv picks the newest versions of LiteLLM's dependencies, which nobody has
+scanned. `--verify` would then flag and replace them, but only after they were installed.
+
+### Checking the install
+
+LiteLLM has been the target of supply-chain attacks: poisoned releases on PyPI that stole
+credentials, such as 1.82.7 and 1.82.8 in March 2026. Their malware hid in a `.pth` file,
+which Python runs at every start. So claude-copilot ships
+[`requirements.lock`](src/claude_copilot/requirements.lock), which pins every dependency to
+the version that was scanned, with the sha256 of each file PyPI publishes for it.
+
+LiteLLM 1.113.4 and its dependencies were scanned in December 2026, without running them:
+
+| Check | Result |
+|---|---|
+| Known attacks: LiteLLM 1.82.7, 1.82.8 and 1.107.0 | not these versions |
+| Every installed file against the hash in its wheel (17,219 files) | all match |
+| LiteLLM's Python code against its GitHub source at the v1.113.4 tag | 4,065 files identical |
+| The two built parts: the compiled Rust module and the web UI | built from that source; only provider, cloud-login and documentation addresses; no outside scripts |
+| Code that runs at Python startup (`.pth` import lines, `sitecustomize`) | none |
+| Hidden code: `exec` or `eval` of decoded data, embedded blobs | none (one base64 test image) |
+| All 146 packages against [OSV](https://osv.dev), which also lists known malware | no advisories |
+
+The scan found one thing to harden: LiteLLM downloads its price list from GitHub at every
+start. The proxy turns that off (see [Good to know](#good-to-know)).
+
+`claude-copilot --verify` checks your install against that lock in two steps:
+
+1. **Downloads.** It reinstalls every locked package with uv in strict hash mode
+   (`--require-hashes`). uv refuses any file whose sha256 differs from the lock. A
+   reinstall from uv's cache takes about a second.
+2. **What's on disk.** Every locked package must be at its locked version, and nothing else
+   may be installed. Every installed file must match the hash recorded when it was installed.
+   And nothing may run at Python startup: no `.pth` line starting with `import`, and no
+   `sitecustomize`.
+
+```
+downloads: reinstalling every locked package with uv in strict hash mode...
+  every file matched its sha256 in the lock
+versions: 145 of 145 locked packages at their locked version (5 more are locked for other platforms)
+files: 17219 match the hashes recorded at install
+startup hooks: none
+verified: this install matches the scanned lock (litellm 1.113.4)
+```
+
+Limits: the hashes prove you got the files that were scanned, not that those files are safe.
+And someone who can already change files in the install could change the lock too. Update the
+lock only after scanning the new versions; the command that makes it is in its header.
 
 ### Making a release
 
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.5.0 && git push origin v0.5.0
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
-builds the package, checks that it installs and runs, and publishes the release with the three
-files.
+builds the package, checks that it installs with the lock and passes `--verify`, and publishes
+the release with the three files.
 
 ## Quick start
 
@@ -114,6 +181,7 @@ Sessions that were already open keep the settings they started with. Only new se
 | `--profiles` | Lists the profiles and the model for each role. |
 | `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
 | `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
+| `--verify` | Checks the install against the scanned lock: a strict hash reinstall, then versions, file hashes and startup hooks. See [Checking the install](#checking-the-install). |
 
 Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings.json`). With
 `--settings /tmp/x.json`, you can try everything without touching your real settings.
@@ -295,6 +363,9 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
   headless runs. A custom subagent with `"model": "haiku"` does run on `small`.
 - **The proxy's key is stored in your settings file** as plain text, while enabled. It only
   works for the local proxy.
+- **The proxy uses LiteLLM's bundled price list.** By default LiteLLM downloads
+  `model_prices_and_context_window.json` from its GitHub `main` branch at every start. The
+  proxy sets `LITELLM_LOCAL_MODEL_COST_MAP=True`, so it doesn't.
 - **Terms.** Copilot is licensed for use in supported editors and tools. Check GitHub's terms
   before using it this way.
 
@@ -352,8 +423,10 @@ The command is built with [click](https://click.palletsprojects.com/). Each modu
 | `switch.py` | `--enable`, `--disable`, `--status`: edit Claude Code's settings and restore them |
 | `profiles.py` | read and check `profiles.yaml`; role names and aliases |
 | `copilot.py` | talk to Copilot: `--login`, `--usage`, `--list-models` |
+| `verify.py` | `--verify`: check the install against `requirements.lock` |
 | `proxy.py` | start, check and stop the LiteLLM proxy |
 | `autostart.py` | the macOS login agent that runs `--start` |
 | `paths.py` | where files live, and writing them owner-only |
 | `config.yaml` | LiteLLM's routes: `copilot/<id>` to Copilot |
 | `profiles.yaml` | the example profiles, copied to your folder on first use |
+| `requirements.lock` | every dependency pinned to its scanned version, with PyPI's hashes |
