@@ -18,7 +18,7 @@ from ..copilot import catalog
 from ..proxy import autostart
 from ..proxy import server as proxy
 from .profiles import autostart as autostart_wanted
-from .profiles import ca_bundle, print_env, profile_env
+from .profiles import ca_bundle, print_env, profile_env, resolve
 
 
 # The window Claude Code assumes for a model name it doesn't know (otherwise 1M tokens), and
@@ -55,6 +55,7 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     first wrote it is kept in state.json; a key the new profile leaves out goes back to it.
     """
     name, models, extra, connection = profile_env(profile)
+    extra, connection = resolve(extra, f"profile '{name}'"), resolve(connection, f"profile '{name}'")
     for key, value in (connection or {}).items():
         if value and value.startswith("your-"):
             raise click.ClickException(f"profile '{name}': put your real {key} in profiles.yaml first")

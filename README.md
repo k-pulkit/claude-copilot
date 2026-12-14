@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.6 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.6/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.7 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.7/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.6 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.6-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.6/requirements.lock
+gh release download v0.5.7 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.7-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.7/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.6 && git push origin v0.5.6
+git tag v0.5.7 && git push origin v0.5.7
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -222,7 +222,7 @@ profiles:
     # ...
     env:
       ANTHROPIC_BASE_URL: https://api.anthropic.com
-      ANTHROPIC_API_KEY: your-anthropic-api-key
+      ANTHROPIC_API_KEY: os.environ/ANTHROPIC_API_KEY   # read from your shell
 ```
 
 | Key | Role in Claude Code | Setting it writes |
@@ -250,11 +250,18 @@ Code's default. Write plain Copilot model IDs; the `copilot/` prefix is added fo
 `--disable` puts each `env` value back to what it was before. The `env` blocks can't set the
 model settings; use the role keys for models.
 
+A value written as `os.environ/NAME` comes from your shell's variable `NAME` when `--enable`
+runs, the same syntax LiteLLM uses. For example, `ANTHROPIC_API_KEY: os.environ/ANTHROPIC_API_KEY`
+keeps the key out of `profiles.yaml`. If `NAME` isn't set, `--enable` stops with an error and
+changes nothing. `--profiles` shows such a value as `(from $NAME)`. Claude Code reads only its
+settings file, so `--enable` still writes the value itself into `settings.json`.
+
 ### Direct profiles: Claude without Copilot
 
 A profile's own `env:` may set `ANTHROPIC_BASE_URL` together with a key. For example, the
 `anthropic` profile above sends Claude Code to `https://api.anthropic.com` with your API
-key. Replace `your-anthropic-api-key` first: `--enable` refuses the placeholder.
+key, read from your shell's `ANTHROPIC_API_KEY`. You can write the key in the file instead;
+`--enable` refuses a value that starts with `your-`, the placeholder older releases shipped.
 
 There are two ways to give the key, because servers expect it in different headers:
 

@@ -1,6 +1,6 @@
 [project]
 name = "claude-copilot"
-version = "0.5.6"
+version = "0.5.7"
 description = "Run Claude Code on GitHub Copilot models through a local LiteLLM proxy."
 readme = "README.md"
 # 3.12 only: the lock and the scan are for 3.12, and 3.13's stricter certificate check

@@ -72,10 +72,40 @@ def load_profiles() -> dict:
     return data
 
 
+# A value written as os.environ/NAME is read from the environment variable NAME when --enable
+# runs (the same syntax as LiteLLM's config), so a key can stay out of profiles.yaml.
+FROM_ENV = "os.environ/"
+
+
+def from_env(value) -> str | None:
+    """NAME for a value written as os.environ/NAME, else None."""
+    return value[len(FROM_ENV):] if isinstance(value, str) and value.startswith(FROM_ENV) else None
+
+
+def resolve(block: dict | None, where: str) -> dict | None:
+    """The block with each os.environ/NAME value replaced by $NAME's value; an unset NAME is an error."""
+    if block is None:
+        return None
+    out = {}
+    for key, value in block.items():
+        name = from_env(value)
+        if name is not None:
+            if not ENV_NAME.match(name):
+                raise click.ClickException(f"{where}: {key}: '{value}' needs a variable name after {FROM_ENV}")
+            if not os.environ.get(name):
+                raise click.ClickException(f"{where}: {key} comes from ${name}, which is not set in this shell")
+            value = os.environ[name]
+        out[key] = value
+    return out
+
+
 def shown(key: str, value) -> str:
     """An env value as printed: secrets are hidden, None means the key is left as it was."""
     if value is None:
         return "(left as before --enable)"
+    name = from_env(value)
+    if name is not None:
+        return f"(from ${name}{'' if os.environ.get(name) else ', not set now'})"
     return "(set)" if SECRET.search(key) else value
 
 

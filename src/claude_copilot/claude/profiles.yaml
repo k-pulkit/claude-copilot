@@ -19,6 +19,9 @@
 # each one back to what it was before. Values are written as text. Two are picked from
 # Copilot's limits when left out: CLAUDE_CODE_MAX_CONTEXT_TOKENS (the main model's input
 # limit) and CLAUDE_CODE_MAX_OUTPUT_TOKENS (the smallest output limit among the profile's models).
+# A value written as os.environ/NAME is read from your shell's variable NAME when --enable
+# runs (an error if it isn't set), so a key needn't be written in this file. --enable writes
+# the value itself into Claude Code's settings.json.
 #
 # DIRECT. A profile's own env: may set ANTHROPIC_BASE_URL, with ANTHROPIC_API_KEY (sent as
 # x-api-key, what Anthropic's API wants) or ANTHROPIC_AUTH_TOKEN (sent as "Bearer <token>",
@@ -92,7 +95,8 @@ profiles:
     strong: claude-opus-5.5
     small: mai-code-2-flash
 
-  # Straight to Anthropic's API with your API key, no Copilot. Put your key in first.
+  # Straight to Anthropic's API with your API key, no Copilot. The key is read from your
+  # shell's ANTHROPIC_API_KEY when you --enable (or write it here instead of os.environ/...).
   # Models are Anthropic model ids, used as written.
   anthropic:
     main: claude-sonnet-5-5
@@ -101,6 +105,6 @@ profiles:
     small: claude-haiku-5-5
     env:
       ANTHROPIC_BASE_URL: https://api.anthropic.com
-      ANTHROPIC_API_KEY: your-anthropic-api-key
+      ANTHROPIC_API_KEY: os.environ/ANTHROPIC_API_KEY
       # A gateway that wants a bearer token instead:
       # ANTHROPIC_AUTH_TOKEN: your-gateway-token
