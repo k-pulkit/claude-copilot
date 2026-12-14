@@ -21,8 +21,10 @@ from .profiles import autostart as autostart_wanted
 from .profiles import ca_bundle, print_env, profile_env
 
 
-# The window Claude Code assumes for a model name it doesn't know (otherwise 1M tokens).
+# The window Claude Code assumes for a model name it doesn't know (otherwise 1M tokens), and
+# the most it lets the model write per reply. --enable sets both from Copilot's limits.
 WINDOW = "CLAUDE_CODE_MAX_CONTEXT_TOKENS"
+OUTPUT = "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
 
 
 def read_settings(path: Path) -> dict:
@@ -59,12 +61,18 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     if not connection and not TOKEN.exists():
         raise click.ClickException(f"no Copilot login at {TOKEN}; run claude-copilot --login first")
     want_autostart = autostart_wanted() and not connection
-    window_from = None
-    if not connection and WINDOW not in extra:
-        main = models.get("ANTHROPIC_MODEL") or models.get("ANTHROPIC_DEFAULT_SONNET_MODEL")
-        window = main and limits.prompt_limit(main)
-        if window:  # Claude Code would assume 1M for a copilot/ name
-            extra, window_from = {**extra, WINDOW: str(window)}, main.removeprefix("copilot/")
+    picked, main = [], models.get("ANTHROPIC_MODEL") or models.get("ANTHROPIC_DEFAULT_SONNET_MODEL")
+    if not connection and models and (WINDOW not in extra or OUTPUT not in extra):
+        # The window follows the main model (the conversation runs on it). The output setting
+        # goes with every request, subagents and /model switches included, so it is the
+        # smallest output limit among the profile's models.
+        outputs = [limits.output_limit(limits.entry(m)) for m in set(models.values())]
+        auto = {WINDOW: main and limits.prompt_limit(main),
+                OUTPUT: min(outputs) if outputs and all(outputs) else None}
+        for key, value in auto.items():
+            if key not in extra and value:  # the profile's own env: wins
+                extra = {**extra, key: str(value)}
+                picked.append(key)
     state = load_state()
     if state.get("enabled"):
         if Path(state["settings"]) != settings or state["port"] != port:
@@ -103,8 +111,12 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     save_state(state)
     click.echo(f"{'switched to' if switched else 'Claude Code now uses'} profile '{name}' ({settings}):")
     print_env(models, {**(connection or {}), **extra}, "  ")
-    if window_from:
-        click.echo(f"  (the window is Copilot's prompt limit for {window_from}; set {WINDOW} in the profile's env: to change it)")
+    if WINDOW in picked:
+        click.echo(f"  ({WINDOW}: Copilot's input limit for the main model, {main.removeprefix('copilot/')})")
+    if OUTPUT in picked:
+        click.echo(f"  ({OUTPUT}: the smallest output limit among this profile's models)")
+    if picked:
+        click.echo("  (set either in the profile's env: to choose yourself)")
     if want_autostart:
         autostart.install()
     else:

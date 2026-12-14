@@ -16,7 +16,9 @@
 #
 # ENV. Any other Claude Code setting, as env variables: the top-level env: applies to every
 # profile, and a profile's own env: adds to it (and wins on the same name). --disable puts
-# each one back to what it was before. Values are written as text.
+# each one back to what it was before. Values are written as text. Two are picked from
+# Copilot's limits when left out: CLAUDE_CODE_MAX_CONTEXT_TOKENS (the main model's input
+# limit) and CLAUDE_CODE_MAX_OUTPUT_TOKENS (the smallest output limit among the profile's models).
 #
 # DIRECT. A profile's own env: may set ANTHROPIC_BASE_URL, with ANTHROPIC_API_KEY (sent as
 # x-api-key, what Anthropic's API wants) or ANTHROPIC_AUTH_TOKEN (sent as "Bearer <token>",
@@ -61,7 +63,10 @@ profiles:
     strong: claude-opus-5.5
     small: claude-haiku-5.5
     env:
-      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000   # longer answers for this profile only
+      # Cap replies at 32k tokens. Left out, --enable picks the smallest output limit among
+      # the profile's models from Copilot (100k here), and the main model's input limit as the
+      # context window (CLAUDE_CODE_MAX_CONTEXT_TOKENS).
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000
 
   # Cheapest that still passed every test: Haiku 5.5 does the work, MAI Code 2 Flash (~4) the rest.
   cheap:

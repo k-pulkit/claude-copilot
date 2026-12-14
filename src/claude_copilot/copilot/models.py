@@ -97,11 +97,14 @@ def list_models(sync: bool) -> None:
         groups.setdefault(m["provider"], []).append(m)
     click.echo(f"Copilot models ({len(cache['models'])}, fetched {cache['fetched_at']}; "
                "refresh with --list-models --sync):")
+    click.echo(f"\n    {'model':<24} {'input':>6} {'output':>6}  name")
     for provider, models in groups.items():
         click.echo(f"\n  {provider}")
         for m in models:
             mark = f"  ← {', '.join(used[m['id']])}" if m["id"] in used else ""
-            prompt = limits.short(window.get(m["id"], {}).get("prompt"))
-            click.echo(f"    {m['id']:<24} {prompt:>6}  {m['name']}{mark}")
-    click.echo("\nThe number is how many input tokens Copilot accepts for the model (its prompt limit).")
+            entry = window.get(m["id"], {})
+            prompt, output = limits.short(entry.get("prompt")), limits.short(limits.output_limit(entry))
+            click.echo(f"    {m['id']:<24} {prompt:>6} {output:>6}  {m['name']}{mark}")
+    click.echo("\ninput: tokens Copilot accepts per request; --enable sets the main model's as the context window.")
+    click.echo("output: the most to set as CLAUDE_CODE_MAX_OUTPUT_TOKENS in a profile's env: (fits after a full prompt).")
     click.echo("Use an id in profiles.yaml (e.g. small: claude-haiku-5.5); 'copilot/' is added for you.")

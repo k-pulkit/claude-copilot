@@ -2,8 +2,8 @@
 
 Claude Code doesn't know copilot/ model names, so it assumes a window of 1M tokens and would
 compact too late for most of them (Copilot caps claude-haiku-5.5 at 100k prompt tokens, for
-example). --enable sets CLAUDE_CODE_MAX_CONTEXT_TOKENS to the main model's prompt limit from
-here. The list is cached in limits.json for a week; --list-models --sync refreshes it.
+example). --enable sets CLAUDE_CODE_MAX_CONTEXT_TOKENS to the main model's prompt limit and
+CLAUDE_CODE_MAX_OUTPUT_TOKENS to its output limit from here, unless the profile sets them. The list is cached in limits.json for a week; --list-models --sync refreshes it.
 """
 import datetime
 import json
@@ -54,10 +54,29 @@ def load(refresh: bool = False) -> dict[str, dict]:
     return cache["limits"]
 
 
+def entry(model: str) -> dict:
+    """A model's limits, by id with or without copilot/ ({} when unknown)."""
+    return load().get(model.removeprefix("copilot/"), {})
+
+
 def prompt_limit(model: str) -> int | None:
-    """How many input tokens Copilot accepts for a model id (with or without copilot/)."""
-    entry = load().get(model.removeprefix("copilot/"))
-    return int(entry["prompt"]) if entry else None
+    """How many input tokens Copilot accepts for a model id."""
+    found = entry(model)
+    return int(found["prompt"]) if found else None
+
+
+def output_limit(entry: dict) -> int | None:
+    """The largest CLAUDE_CODE_MAX_OUTPUT_TOKENS that fits even after a full prompt.
+
+    Copilot's output limit, but no more than the room a full prompt leaves in the window:
+    min(output, context - prompt). When the prompt limit fills the whole window (claude-fable-5.2
+    reports 1M for both), the output comes on top, so it is the output limit.
+    """
+    output, context, prompt = entry.get("output"), entry.get("context"), entry.get("prompt")
+    if not output:
+        return None
+    room = context - prompt if context and prompt else 0
+    return min(output, room) if room > 0 else output
 
 
 def short(n: int | None) -> str:

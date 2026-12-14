@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.2 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.2/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.3 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.3/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.2 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.2-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.2/requirements.lock
+gh release download v0.5.3 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.3-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.3/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.2 && git push origin v0.5.2
+git tag v0.5.3 && git push origin v0.5.3
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -183,7 +183,7 @@ Sessions that were already open keep the settings they started with. Only new se
 | `--status` | Shows the login, the active profile, and whether the proxy answers. |
 | `--profiles` | Lists the profiles and the model for each role. |
 | `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
-| `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, with how many input tokens Copilot accepts for each, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
+| `--list-models [--sync]` | Lists the Copilot models you can use, grouped by provider, with each one's input limit and the output setting to use, marking the ones your profiles use. The list is cached; `--sync` asks Copilot again. |
 | `--verify` | Checks the install against the scanned lock: a strict hash reinstall, then versions, file hashes and startup hooks. See [Checking the install](#checking-the-install). |
 
 Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings.json`). With
@@ -216,7 +216,7 @@ profiles:
     main: claude-sonnet-5.5
     # ...
     env:                         # this profile only; wins over the top-level env
-      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000   # cap replies (else picked from Copilot's limits)
   anthropic:                     # direct: Anthropic's API, no Copilot, no proxy
     main: claude-sonnet-5-5      # Anthropic model ids, used as written
     # ...
@@ -290,7 +290,7 @@ The example turns on two settings for every profile:
 | Profile | Main / default | Strong | Small | Why |
 |---|---|---|---|---|
 | `hydrogen` (default) | Gemini 4 Hydrogen | Claude Opus 5.5 | Claude Haiku 5.5, also every subagent | best value in the tests |
-| `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout; longer answers |
+| `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout; replies capped at 32k tokens |
 | `cheap` | Claude Haiku 5.5 | Gemini 4 Hydrogen | MAI Code 2 Flash | lowest cost that still passed every test |
 | `anthropic` (direct) | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Anthropic's API with your own key, no Copilot |
 
@@ -388,14 +388,20 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
     company certificates even when they are trusted ("Basic Constraints of CA cert not marked
     critical"). claude-copilot is pinned to 3.12 for this reason; reinstall with
     `--python 3.12`.
-- **Context window.** Claude Code doesn't know `copilot/` model names, so it would assume a
-  window of 1M tokens and compact too late. `--enable` sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS`
-  to the main model's prompt limit from Copilot's own model list (no credits): 983k for
-  `gemini-4-hydrogen`, 200k for `claude-sonnet-5.5`, 100k for `claude-haiku-5.5`.
-  `--list-models` shows the limit of every model. Claude Code has one window setting, not one
-  per role, so it follows the main model. After `/model opus` to a model with a smaller limit,
-  Copilot may refuse a long conversation; run `/compact` then. To pick the number yourself, set
-  `CLAUDE_CODE_MAX_CONTEXT_TOKENS` in the profile's `env:`.
+- **Context window and reply length.** Claude Code doesn't know `copilot/` model names, so it
+  would assume a window of 1M tokens and compact too late. When a profile doesn't set them,
+  `--enable` picks two settings from Copilot's own model list (no credits) and says so:
+  - `CLAUDE_CODE_MAX_CONTEXT_TOKENS`: the main model's input limit. That is 983k for
+    `gemini-4-hydrogen`, 200k for `claude-sonnet-5.5` and 100k for `claude-haiku-5.5`.
+    Claude Code has one window setting, not one per role, so it follows the main model. After
+    `/model opus` to a model with a smaller limit, Copilot may refuse a long conversation;
+    run `/compact` then.
+  - `CLAUDE_CODE_MAX_OUTPUT_TOKENS`: the smallest output limit among the profile's models,
+    because this one setting goes with every request, subagents included. For a model, that is
+    Copilot's output limit, but no more than the room a full prompt leaves in its window.
+
+  `--list-models` shows both numbers for every model, as `input` and `output`. To choose
+  yourself, set either in the profile's `env:`.
 - **The proxy uses LiteLLM's bundled price list.** By default LiteLLM downloads
   `model_prices_and_context_window.json` from its GitHub `main` branch at every start. The
   proxy sets `LITELLM_LOCAL_MODEL_COST_MAP=True`, so it doesn't.
