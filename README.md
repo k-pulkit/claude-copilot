@@ -298,6 +298,31 @@ Set `CLAUDE_COPILOT_HOME` to use another folder.
 - **Terms.** Copilot is licensed for use in supported editors and tools. Check GitHub's terms
   before using it this way.
 
+## Future ideas
+
+Not built yet; notes for later.
+
+### A `--dashboard`, as an optional install
+
+A view of what goes through the proxy, installed only by those who want it:
+`uv tool install 'claude-copilot[dashboard] @ git+https://github.com/k-pulkit/claude-copilot'`.
+
+LiteLLM ships an admin page at `http://127.0.0.1:4100/ui`, but in LiteLLM 1.113.4 it refuses
+to log in without a Postgres database ("Not connected to DB!"), and its spend and request
+logs need one too. So there are two ways to build it:
+
+- **Our own, no database.** A LiteLLM callback (a small hook it runs after each request)
+  appends one line per request to `~/.claude/claude-copilot/requests.jsonl`: time, model,
+  tokens, time taken, errors. `--dashboard` reads it and shows requests and tokens per model,
+  slow or failed calls, and the Copilot credits from `--usage`, in the terminal or on a small
+  local page. Light, and no new service.
+- **LiteLLM's own page.** The extra installs what the proxy needs for a database, and
+  `--dashboard` runs a local Postgres, points LiteLLM at it with `DATABASE_URL`, and opens
+  `/ui` (login `admin`, the proxy key as the password). The full LiteLLM interface, but a
+  heavy extra service to run.
+
+The first is the likely start; the second could follow as a second extra.
+
 ## bench/
 
 The tests behind the shipped profiles. Each one runs Claude Code headless against the proxy,
