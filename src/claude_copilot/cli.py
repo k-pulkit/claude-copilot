@@ -5,6 +5,7 @@
                              start the proxy (if needed) and point Claude Code at a profile;
                              while enabled, --enable --profile NAME switches profile
   claude-copilot --profiles  list the profiles and their models
+  claude-copilot --usage     Copilot credits used and left this month
   claude-copilot --disable   restore Claude Code's settings and stop the proxy
   claude-copilot --status    show what is on
 
@@ -51,6 +52,16 @@ ROLES = {
     "haiku": "ANTHROPIC_DEFAULT_HAIKU_MODEL",
     "subagent": "CLAUDE_CODE_SUBAGENT_MODEL",
 }
+# Friendlier names for Claude Code's size slots; either name works in a profile.
+ALIASES = {"strong": "opus", "default": "sonnet", "small": "haiku"}
+SLOT_NAME = {slot: friendly for friendly, slot in ALIASES.items()}
+
+
+def role_label(env_key: str) -> str:
+    """How a role is shown: 'small    (haiku)', or 'main' for roles with one name."""
+    slot = next(role for role, key in ROLES.items() if key == env_key)
+    return f"{SLOT_NAME[slot]:<8} ({slot})" if slot in SLOT_NAME else slot
+
 # Every settings key this tool may write; their values before --enable are kept to restore.
 MANAGED = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", *ROLES.values()]
 
@@ -77,13 +88,18 @@ def profile_env(name: str | None) -> tuple[str, dict]:
         sys.exit(f"no profile '{name}' in {PROFILES}; have: {', '.join(data['profiles'])}")
     if not isinstance(profile, dict) or not profile:
         sys.exit(f"profile '{name}' in {PROFILES} sets no models")
-    unknown = set(profile) - set(ROLES)
+    unknown = {k for k in profile if ALIASES.get(k, k) not in ROLES}
     if unknown:
-        sys.exit(f"profile '{name}': unknown key(s) {', '.join(sorted(unknown))}; use {', '.join(ROLES)}")
-    env = {}
-    for role, model in profile.items():
+        names = ["main", "default/sonnet", "strong/opus", "small/haiku", "subagent"]
+        sys.exit(f"profile '{name}': unknown key(s) {', '.join(sorted(unknown))}; use {', '.join(names)}")
+    env, seen = {}, {}
+    for key, model in profile.items():
+        role = ALIASES.get(key, key)
+        if role in seen:
+            sys.exit(f"profile '{name}': '{seen[role]}' and '{key}' set the same role; keep one")
+        seen[role] = key
         if not isinstance(model, str) or not model.strip():
-            sys.exit(f"profile '{name}': '{role}' needs a model id")
+            sys.exit(f"profile '{name}': '{key}' needs a model id")
         model = model.strip()
         env[ROLES[role]] = model if model.startswith("copilot/") else f"copilot/{model}"
     return name, env
@@ -226,10 +242,9 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     switched = state.get("profile") not in (None, name)
     state["profile"] = name
     write_private(STATE, json.dumps(state, indent=1))
-    roles = {env_key: role for role, env_key in ROLES.items()}
     print(f"{'switched to' if switched else 'Claude Code now uses'} profile '{name}' ({settings}):")
     for key, model in models.items():
-        print(f"  {roles[key]:<8} {model}")
+        print(f"  {role_label(key):<17} {model}")
     print("Open a new Claude Code session to use it.")
 
 
@@ -266,6 +281,65 @@ def status() -> None:
           f"{f' (pid {pid})' if pid else ' (started outside this tool)'}")
 
 
+USAGE_PAGE = "https://github.com/settings/copilot"
+
+
+def weekdays_left(until: "datetime.date") -> int:
+    """Weekdays from today up to the day before the reset, today included."""
+    import datetime
+
+    day, n = datetime.date.today(), 0
+    while day < until:
+        n += day.weekday() < 5
+        day += datetime.timedelta(days=1)
+    return n
+
+
+def usage() -> None:
+    """Copilot credits used and left this month, from Copilot's own quota answer.
+
+    Uses an undocumented GitHub endpoint (the one Copilot clients read); costs no credits.
+    """
+    import datetime
+
+    if not TOKEN.exists():
+        sys.exit("no Copilot login; run claude-copilot --login first")
+    from litellm.llms.github_copilot import authenticator as a
+
+    auth = a.Authenticator()
+    try:
+        r = a.get_httpx_client().get(a.DEFAULT_GITHUB_COPILOT_USER_URL,
+                                     headers=auth._get_github_headers(TOKEN.read_text().strip()))
+        r.raise_for_status()
+        data = r.json()
+        quota = data["quota_snapshots"]["premium_interactions"]
+    except Exception as e:  # any failure: the endpoint is undocumented and may change
+        sys.exit(f"could not read Copilot usage ({type(e).__name__}: {e}); see {USAGE_PAGE}")
+    plan = "Pro+" if "plus" in str(data.get("access_type_sku", "")) else str(data.get("copilot_plan", "?"))
+    reset = str(data.get("quota_reset_date", "?"))
+    print(f"Copilot {plan} · resets {reset}")
+    if quota.get("unlimited"):
+        print("  credits: unlimited")
+    else:
+        total, used, left = quota.get("entitlement", 0), quota.get("credits_used", 0), quota.get("remaining", 0)
+        pct = 100 * used / total if total else 0
+        print(f"  used  {used:>7,} / {total:,} credits ({pct:.1f}%)")
+        print(f"  left  {left:>7,}")
+        try:
+            days = weekdays_left(datetime.date.fromisoformat(reset))
+            if days:
+                print(f"  per day ~{left // days:,} for the {days} weekday{'s' if days != 1 else ''} left")
+        except ValueError:
+            pass
+        if quota.get("overage_permitted"):
+            print(f"  overage allowed (used so far: {quota.get('overage_count', 0)})")
+    state = load_state()
+    if state.get("enabled"):
+        print(f"profile {state.get('profile', '?')} · proxy {'answering' if healthy(state['port']) else 'NOT answering'}")
+    else:
+        print("claude-copilot: disabled")
+
+
 def list_profiles() -> None:
     data = load_profiles()
     current = load_state().get("profile")
@@ -274,10 +348,9 @@ def list_profiles() -> None:
     for name in data["profiles"]:
         tags = [t for t, on in (("default", name == default), ("in use", name == current)) if on]
         _, models = profile_env(name)
-        roles = {env_key: role for role, env_key in ROLES.items()}
         print(f"\n  {name}{'  (' + ', '.join(tags) + ')' if tags else ''}")
         for key, model in models.items():
-            print(f"    {roles[key]:<8} {model}")
+            print(f"    {role_label(key):<17} {model}")
 
 
 def main() -> None:
@@ -289,6 +362,7 @@ def main() -> None:
     g.add_argument("--disable", action="store_true", help="restore Claude Code settings and stop the proxy")
     g.add_argument("--status", action="store_true", help="show whether it is on")
     g.add_argument("--profiles", action="store_true", help="list the profiles and their models")
+    g.add_argument("--usage", action="store_true", help="Copilot credits used and left this month")
     p.add_argument("--profile", help="profile for --enable (default: the file's 'default'); "
                                      "--enable --profile X while enabled switches to X")
     p.add_argument("--port", type=int, default=4100, help="proxy port (default 4100)")
@@ -305,5 +379,7 @@ def main() -> None:
         disable()
     elif a.profiles:
         list_profiles()
+    elif a.usage:
+        usage()
     else:
         status()

@@ -1,44 +1,201 @@
 # claude-copilot
 
-Run Claude Code on your GitHub Copilot models. It starts a local LiteLLM proxy (127.0.0.1:4100)
-and points Claude Code at it by editing the `env` block of `~/.claude/settings.json`; `--disable`
-puts your settings back exactly as they were and stops the proxy.
+Run [Claude Code](https://claude.com/claude-code) on the models in your **GitHub Copilot**
+subscription: Gemini, GPT, MAI, and Copilot's own Claude models.
 
-## Profiles
+One command starts a small local proxy and points Claude Code at it. Another puts everything
+back exactly as it was.
 
-`~/.claude/claude-copilot/profiles.yaml` (made on first use from `src/claude_copilot/profiles.yaml`)
-names the models for each role; a role you leave out keeps Claude Code's default:
+> **An experiment, for learning.** This repo is a personal project to learn how Claude Code,
+> LiteLLM and GitHub Copilot fit together, and how different models handle Claude Code's
+> tools. It isn't affiliated with or supported by Anthropic, GitHub or LiteLLM. It relies on
+> details that may change without notice, such as Copilot's model list and LiteLLM's Copilot
+> login. Expect rough edges, and check
+> [Copilot's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#github-copilot)
+> before relying on it.
 
-| key | what it sets in Claude Code | env variable |
-|---|---|---|
-| `main` | the model a new session starts with | `ANTHROPIC_MODEL` |
-| `opus` / `sonnet` | what "opus" / "sonnet" mean in `/model` and for subagents | `ANTHROPIC_DEFAULT_OPUS_MODEL` / `..._SONNET_MODEL` |
-| `haiku` | the small, fast model (background work, haiku subagents) | `ANTHROPIC_DEFAULT_HAIKU_MODEL` |
-| `subagent` | one model for every subagent | `CLAUDE_CODE_SUBAGENT_MODEL` |
+```sh
+claude-copilot --enable                     # Claude Code now runs on Copilot
+claude-copilot --enable --profile claude    # switch to another set of models
+claude-copilot --disable                    # back to normal
+```
 
-Shipped profiles (from the tests in `bench/`): `hydrogen` (default: Gemini 4 Hydrogen + Claude Haiku 5.5),
-`claude` (Sonnet 5.5 / Opus 5.5 / Haiku 5.5), `cheap` (Haiku 5.5 + MAI Code 2 Flash).
+## How it works
+
+```
+Claude Code ──► LiteLLM proxy (127.0.0.1:4100) ──► GitHub Copilot
+  asks for         turns "copilot/<id>"              answers with
+  copilot/<id>     into Copilot model <id>           your Copilot plan
+```
+
+- **`--enable`** starts [LiteLLM](https://github.com/BerriAI/litellm) on `127.0.0.1:4100`.
+  Only this Mac can reach it. Then it writes a few settings into the `env` block of
+  `~/.claude/settings.json`: the proxy's address, its key, and the model for each role.
+- **Claude Code** sends its requests to the proxy, with model names like
+  `copilot/gemini-4-hydrogen`.
+- **LiteLLM** has one rule: `copilot/*` goes to Copilot. So any Copilot model works,
+  without changing its config.
+- **`--disable`** puts back each setting it changed (or removes it, if it wasn't there),
+  then stops the proxy.
+
+Before every change, your settings file is copied to `settings.json.bak-<time>`.
 
 ## Install
 
-    uv tool install --editable ~/Dev/claude-copilot
+Needs macOS or Linux and a GitHub Copilot plan.
 
-## Use
+```sh
+git clone <this repo> ~/Dev/claude-copilot
+~/Dev/claude-copilot/setup.sh
+```
 
-    claude-copilot --login     # once: GitHub device login for Copilot
-    claude-copilot --enable                    # default profile; then open a new Claude Code session
-    claude-copilot --enable --profile claude   # switch profile while enabled
-    claude-copilot --profiles                  # list profiles and their models
-    claude-copilot --status
-    claude-copilot --disable
+`setup.sh` installs [uv](https://docs.astral.sh/uv/) with Homebrew if it's missing. Then it
+installs the `claude-copilot` command with `uv tool install --editable`, so edits in the repo
+apply at once. It's safe to run again.
 
-`--port` and `--settings` change the defaults. Files: everything is in `~/.claude/claude-copilot/`:
-`profiles.yaml`, the proxy key, the state of `--enable`, `proxy.log` and the Copilot login
-(`github_copilot/access-token`).
+## Quick start
+
+```sh
+claude-copilot --login     # once: shows a GitHub code; approve it in your browser
+claude-copilot --enable    # start the proxy, switch Claude Code to Copilot
+claude                     # a NEW Claude Code session now uses Copilot
+claude-copilot --disable   # when you're done
+```
+
+Sessions that were already open keep the settings they started with. Only new sessions switch.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `--login` | One-time GitHub device login for Copilot. The code stays valid for about 15 minutes. |
+| `--enable [--profile NAME]` | Starts the proxy if needed and applies a profile. If already enabled, switches to `NAME`. |
+| `--disable` | Restores Claude Code's settings and stops the proxy, if `--enable` started it. |
+| `--status` | Shows the login, the active profile, and whether the proxy answers. |
+| `--profiles` | Lists the profiles and the model for each role. |
+| `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
+
+Options: `--port` (default `4100`) and `--settings` (default `~/.claude/settings.json`). With
+`--settings /tmp/x.json`, you can try everything without touching your real settings.
+
+## Profiles
+
+A profile names a Copilot model for each role Claude Code uses. Profiles live in
+`~/.claude/claude-copilot/profiles.yaml`, which is created from
+[the example](src/claude_copilot/profiles.yaml) the first time you use the tool. After that
+the file is yours: the tool never overwrites it.
+
+```yaml
+default: hydrogen
+
+profiles:
+  hydrogen:
+    main: gemini-4-hydrogen      # the model a new session starts with
+    default: gemini-4-hydrogen   # everyday work: /model sonnet, most subagents
+    strong: claude-opus-5.5      # hard problems: /model opus
+    small: claude-haiku-5.5      # background work, haiku subagents
+```
+
+| Key | Role in Claude Code | Setting it writes |
+|---|---|---|
+| `main` | the model a new session starts with | `ANTHROPIC_MODEL` |
+| `default` or `sonnet` | everyday work: `/model sonnet`, most subagents | `ANTHROPIC_DEFAULT_SONNET_MODEL` |
+| `strong` or `opus` | hard problems: `/model opus`, opus subagents | `ANTHROPIC_DEFAULT_OPUS_MODEL` |
+| `small` or `haiku` | cheap and fast: background work, haiku subagents | `ANTHROPIC_DEFAULT_HAIKU_MODEL` |
+| `subagent` | one model for every subagent | `CLAUDE_CODE_SUBAGENT_MODEL` |
+
+Claude Code names its roles by size: opus, sonnet and haiku. You still type those names
+inside Claude Code, for example `/model opus` or `"model": "haiku"` in a subagent. In a
+profile you can use either name for a role, but not both. Leave a role out to keep Claude
+Code's default. Write plain Copilot model IDs; the `copilot/` prefix is added for you.
+
+### Shipped profiles
+
+| Profile | Main / default | Strong | Small | Why |
+|---|---|---|---|---|
+| `hydrogen` (default) | Gemini 4 Hydrogen | Claude Opus 5.5 | Claude Haiku 5.5 | best value in the tests |
+| `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout |
+| `cheap` | Claude Haiku 5.5 | Gemini 4 Hydrogen | MAI Code 2 Flash | lowest cost that still passed every test |
+
+## Choosing models
+
+Copilot charges **AI credits** per token. These are rough credits per 1M **input** tokens,
+measured from the Copilot CLI on a Pro+ plan in December 2026. Output costs about 5× more;
+cached input costs about 5%. Your plan's numbers and its model list may differ.
+
+| ≈ credits / 1M | Models |
+|---|---|
+| 4–15 | `mai-code-2-flash`, `claude-haiku-5.5`, `gpt-6-luna` |
+| 25–50 | `gpt-5.6-luna`, `mai-code-2` |
+| 125–200 | `gemini-4-hydrogen`, `gpt-6.1-terra`, `gpt-5.3-codex`, `gemini-4-neon`, `grok-4.7` |
+| ~250 | `claude-sonnet-5.5`, `gpt-6.2-sol`, `gemini-4-carbon` |
+| 400–500 | `claude-opus-5.5`, `gpt-5.6-sol` |
+| 1000+ | `claude-fable-5.x`, `gpt-6.x-astra` |
+
+To list what your plan offers, ask the Copilot CLI:
+`copilot --silent -p "list all available model ids in json"`. This costs a few credits.
+
+To see how much of your monthly allowance is left:
+
+```
+$ claude-copilot --usage
+Copilot Pro+ · resets 2027-01-01
+  used      982 / 7,000 credits (14.0%)
+  left    6,017
+  per day ~429 for the 14 weekdays left
+```
+
+This reads the same quota numbers Copilot's own apps use, through an undocumented GitHub
+endpoint, so it may stop working one day. It costs no credits. If it fails, it points you to
+[your Copilot settings](https://github.com/settings/copilot). The count covers all your
+Copilot use, not just Claude Code.
+
+## Files
+
+Everything lives in `~/.claude/claude-copilot/`, a folder only you can read:
+
+| File | What it is |
+|---|---|
+| `profiles.yaml` | your profiles |
+| `master_key` | the key Claude Code sends to the proxy |
+| `github_copilot/access-token` | the Copilot login from `--login` |
+| `state.json` | only while enabled: profile, port, and the settings to restore |
+| `proxy.log` | the proxy's log |
+
+Set `CLAUDE_COPILOT_HOME` to use another folder.
+
+## Good to know
+
+- **Tool use works.** In the [bench](bench/) tests, every Copilot model tried handled
+  Claude Code's tools and passed every check: reading and editing files, running tests,
+  subagents, multi-file refactors.
+- **Prompt caching works through the proxy.** In the tests, 55–85% of input tokens came from
+  cache, which keeps costs down in long sessions.
+- **Gemini models ignore Claude Code's thinking setting.** LiteLLM drops `reasoning_effort`
+  for them, because Copilot doesn't accept it. They still work, just without extended thinking.
+- **The `small` model isn't used for every subagent.** Claude Code's built-in Explore subagent
+  ran on the main model, and `subagent` (`CLAUDE_CODE_SUBAGENT_MODEL`) didn't change that in
+  headless runs. A custom subagent with `"model": "haiku"` does run on `small`.
+- **The proxy's key is stored in your settings file** as plain text, while enabled. It only
+  works for the local proxy.
+- **Terms.** Copilot is licensed for use in supported editors and tools. Check GitHub's terms
+  before using it this way.
 
 ## bench/
 
-The tests behind the model choice: `run_test.sh` (one small fix), `run_hard.sh` (multi-file
-fix, refactor, feature, subagent; hidden checks in `hidden/`), `run_wf.sh` (session workflow
-skills, agent-turn and cognitune). They need the proxy on port 4100 (`claude-copilot --enable`,
-or `--enable --settings /tmp/x.json` to leave your real settings alone).
+The tests behind the shipped profiles. Each one runs Claude Code headless against the proxy,
+in a fresh copy of a small fixture project:
+
+| Script | Task | Checks |
+|---|---|---|
+| `run_test.sh <label> <main> <small>` | fix two bugs in one file, add a test | tests pass, test added |
+| `run_hard.sh <label> <main> <small> [mapper]` | map a 4-module package with a subagent, fix bugs, refactor money formatting, add coupons | own tests + 6 hidden checks; `mapper` adds a custom subagent on the `small` model |
+| `run_wf.sh <label> <main> <small>` | one session-workflow step with skills, agent-turn and cognitune | read the run's output |
+
+They need the proxy on port 4100. Run `claude-copilot --enable`, or use
+`claude-copilot --enable --settings /tmp/x.json` to leave your real settings alone. Results
+go to `bench/runs/`, which isn't committed.
+
+```sh
+bench/run_hard.sh try copilot/gemini-4-hydrogen copilot/claude-haiku-5.5 mapper
+```

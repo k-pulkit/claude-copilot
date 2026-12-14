@@ -1,15 +1,17 @@
 # claude-copilot profiles. Switch with: claude-copilot --enable --profile <name>
 #
-# Each key sets one Claude Code model setting (the env variable it writes is in brackets):
-#   main      the model a new session starts with                       [ANTHROPIC_MODEL]
-#   opus      the model behind "opus" in /model and opus subagents       [ANTHROPIC_DEFAULT_OPUS_MODEL]
-#   sonnet    the model behind "sonnet" in /model and sonnet subagents   [ANTHROPIC_DEFAULT_SONNET_MODEL]
-#   haiku     the small, fast model: background work (titles, summaries)
-#             and haiku subagents                                        [ANTHROPIC_DEFAULT_HAIKU_MODEL]
-#   subagent  one model for every subagent, overriding the above         [CLAUDE_CODE_SUBAGENT_MODEL]
+# Each key sets one Claude Code model role. Claude Code names its roles by size (opus, sonnet,
+# haiku: that is what you type in /model or in a subagent's "model"); here you may use either
+# name for a role, not both:
+#   main                the model a new session starts with                [ANTHROPIC_MODEL]
+#   default  / sonnet   everyday work: /model sonnet, most subagents       [ANTHROPIC_DEFAULT_SONNET_MODEL]
+#   strong   / opus     hard problems: /model opus, opus subagents         [ANTHROPIC_DEFAULT_OPUS_MODEL]
+#   small    / haiku    cheap and fast: background work (titles, summaries)
+#                       and haiku subagents                                [ANTHROPIC_DEFAULT_HAIKU_MODEL]
+#   subagent            one model for every subagent, overriding the above [CLAUDE_CODE_SUBAGENT_MODEL]
 #
-# Leave a key out to keep Claude Code's default for it. Models are Copilot model ids
-# (claude-copilot --profiles lists what each profile uses); "copilot/" is added for you.
+# Leave a role out to keep Claude Code's default for it. Models are Copilot model ids;
+# "copilot/" is added for you. claude-copilot --profiles shows what each profile uses.
 # Costs below are rough Copilot credits per 1M input tokens, measured in bench/.
 
 default: hydrogen
@@ -18,20 +20,20 @@ profiles:
   # Best value in the tests: Hydrogen (~150) for the work, Haiku 5.5 (~12) for the small role.
   hydrogen:
     main: gemini-4-hydrogen
-    sonnet: gemini-4-hydrogen
-    opus: claude-opus-5.5
-    haiku: claude-haiku-5.5
+    default: gemini-4-hydrogen
+    strong: claude-opus-5.5
+    small: claude-haiku-5.5
 
   # Claude models all the way: Sonnet 5.5 (~250) for the work, Opus 5.5 (~500) on request.
   claude:
     main: claude-sonnet-5.5
-    sonnet: claude-sonnet-5.5
-    opus: claude-opus-5.5
-    haiku: claude-haiku-5.5
+    default: claude-sonnet-5.5
+    strong: claude-opus-5.5
+    small: claude-haiku-5.5
 
   # Cheapest that still passed every test: Haiku 5.5 does the work, MAI Code 2 Flash (~4) the rest.
   cheap:
     main: claude-haiku-5.5
-    sonnet: claude-haiku-5.5
-    opus: gemini-4-hydrogen
-    haiku: mai-code-2-flash
+    default: claude-haiku-5.5
+    strong: gemini-4-hydrogen
+    small: mai-code-2-flash
