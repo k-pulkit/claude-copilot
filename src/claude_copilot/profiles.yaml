@@ -18,6 +18,13 @@
 # profile, and a profile's own env: adds to it (and wins on the same name). --disable puts
 # each one back to what it was before. Values are written as text.
 #
+# DIRECT. A profile's own env: may set ANTHROPIC_BASE_URL, with ANTHROPIC_API_KEY (sent as
+# x-api-key, what Anthropic's API wants) or ANTHROPIC_AUTH_TOKEN (sent as "Bearer <token>",
+# what most gateways want), to send Claude Code somewhere other than Copilot. That profile
+# needs no proxy (it is stopped), and its models are used as written, without "copilot/".
+# null leaves a key as it was before --enable. A key here is a secret: keep this file
+# private (chmod 600).
+#
 # AUTOSTART. true: while enabled, a macOS login agent restarts the proxy after a reboot,
 # so Claude Code doesn't find it gone. false: run claude-copilot --start yourself.
 
@@ -25,7 +32,7 @@ default: hydrogen
 autostart: true
 
 env:
-  # Claude Code talks only to the proxy: no telemetry, error reports or update checks to Anthropic.
+  # No telemetry, error reports or update checks to Anthropic (0 to turn them back on).
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
   # Wait up to 10 minutes for a reply; slower Copilot models can take minutes on a long answer.
   API_TIMEOUT_MS: 600000
@@ -56,3 +63,16 @@ profiles:
     default: claude-haiku-5.5
     strong: gemini-4-hydrogen
     small: mai-code-2-flash
+
+  # Straight to Anthropic's API with your API key, no Copilot. Put your key in first.
+  # Models are Anthropic model ids, used as written.
+  anthropic:
+    main: claude-sonnet-5-5
+    default: claude-sonnet-5-5
+    strong: claude-opus-5-5
+    small: claude-haiku-5-5
+    env:
+      ANTHROPIC_BASE_URL: https://api.anthropic.com
+      ANTHROPIC_API_KEY: your-anthropic-api-key
+      # A gateway that wants a bearer token instead:
+      # ANTHROPIC_AUTH_TOKEN: your-gateway-token

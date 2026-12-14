@@ -7,6 +7,11 @@ becomes one environment variable in Claude Code's settings.
 Besides roles, the file may set extra Claude Code env variables: a top-level `env:` for every
 profile, and an `env:` inside a profile for that profile only (it wins on the same key).
 A top-level `autostart: true` restarts the proxy at login while enabled (macOS).
+
+A profile's own env: may also set ANTHROPIC_BASE_URL (with ANTHROPIC_API_KEY or
+ANTHROPIC_AUTH_TOKEN) to send Claude Code somewhere other than the proxy, such as Anthropic itself. Such a profile is "direct": its
+models are used as written and the proxy is not needed. A null value leaves the key as it was
+before --enable.
 """
 import re
 from importlib.resources import files
@@ -27,8 +32,12 @@ ROLES = {
 ALIASES = {"strong": "opus", "default": "sonnet", "small": "haiku"}
 SLOT_NAME = {slot: friendly for friendly, slot in ALIASES.items()}
 KEY_NAMES = ["main", "default/sonnet", "strong/opus", "small/haiku", "subagent", "env"]
-# Keys claude-copilot sets itself: an env: block may not set them (use the role names instead).
-OWN_KEYS = {"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", *ROLES.values()}
+# Where Claude Code sends requests. Only a profile's own env: may set these (a direct profile).
+CONNECTION = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
+# Set from the role names, never from an env: block.
+OWN_KEYS = set(ROLES.values())
+# Env values shown as "(set)" rather than printed.
+SECRET = re.compile(r"(TOKEN|KEY|SECRET|PASSWORD)$", re.I)
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -45,14 +54,25 @@ def load_profiles() -> dict:
     if not PROFILES.exists():
         PROFILES.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         PROFILES.write_text(files("claude_copilot").joinpath("profiles.yaml").read_text())
+        PROFILES.chmod(0o600)  # a direct profile may hold a token
     data = yaml.safe_load(PROFILES.read_text()) or {}
     if not isinstance(data.get("profiles"), dict) or not data["profiles"]:
         raise click.ClickException(f"{PROFILES}: needs a 'profiles:' map with at least one profile")
     return data
 
 
-def check_env(block, where: str) -> dict:
-    """An env: block as {NAME: "value"}; values become strings, as settings.json wants."""
+def shown(key: str, value) -> str:
+    """An env value as printed: secrets are hidden, None means the key is left as it was."""
+    if value is None:
+        return "(left as before --enable)"
+    return "(set)" if SECRET.search(key) else value
+
+
+def check_env(block, where: str, connection: bool = False) -> dict:
+    """An env: block as {NAME: "value"}; values become strings, as settings.json wants.
+
+    With connection, the block may set the CONNECTION keys, to a value or to None.
+    """
     if block is None:
         return {}
     if not isinstance(block, dict):
@@ -63,6 +83,11 @@ def check_env(block, where: str) -> dict:
             raise click.ClickException(f"{where}: '{key}' is not an env variable name")
         if key in OWN_KEYS:
             raise click.ClickException(f"{where}: {key} is set by claude-copilot; use the role names for models")
+        if key in CONNECTION and not connection:
+            raise click.ClickException(f"{where}: {key} may only be set in a profile's own env:")
+        if key in CONNECTION and value is None:
+            out[key] = None
+            continue
         if value is None or isinstance(value, (dict, list)):
             raise click.ClickException(f"{where}: {key} needs a plain value")
         out[key] = str(value).lower() if isinstance(value, bool) else str(value)
@@ -77,11 +102,13 @@ def autostart() -> bool:
     return value
 
 
-def profile_env(name: str | None) -> tuple[str, dict, dict]:
-    """A profile's name, its model env and its extra env, after checking every key and value.
+def profile_env(name: str | None) -> tuple[str, dict, dict, dict | None]:
+    """A profile's name, model env, extra env and connection, after checking every key and value.
 
     With no name, the file's 'default' profile (or the first one) is used. The extra env is the
-    file's top-level env: with the profile's own env: on top.
+    file's top-level env: with the profile's own env: on top. The connection is None for a
+    Copilot profile (the proxy), else the profile's CONNECTION keys (a value, or None to leave
+    the key as it was).
     """
     data = load_profiles()
     name = name or data.get("default") or next(iter(data["profiles"]))
@@ -89,8 +116,17 @@ def profile_env(name: str | None) -> tuple[str, dict, dict]:
     if profile is None:
         raise click.ClickException(f"no profile '{name}' in {PROFILES}; have: {', '.join(data['profiles'])}")
     if not isinstance(profile, dict) or not profile:
-        raise click.ClickException(f"profile '{name}' in {PROFILES} sets no models")
-    extra = {**check_env(data.get("env"), str(PROFILES)), **check_env(profile.get("env"), f"profile '{name}'")}
+        raise click.ClickException(f"profile '{name}' in {PROFILES} is empty")
+    own = check_env(profile.get("env"), f"profile '{name}'", connection=True)
+    extra = {**check_env(data.get("env"), str(PROFILES)), **{k: v for k, v in own.items() if k not in CONNECTION}}
+    connection = {k: own[k] for k in CONNECTION if k in own} or None
+    if connection and "ANTHROPIC_BASE_URL" not in connection:
+        raise click.ClickException(
+            f"profile '{name}': {', '.join(connection)} needs ANTHROPIC_BASE_URL too (else it goes to the proxy)")
+    if connection and any(v for k, v in connection.items() if k != "ANTHROPIC_BASE_URL") \
+            and PROFILES.stat().st_mode & 0o077:
+        click.echo(f"warning: {PROFILES} holds a token and others can read it; run: chmod 600 {PROFILES}",
+                   err=True)
     profile = {k: v for k, v in profile.items() if k != "env"}
     unknown = {k for k in profile if ALIASES.get(k, k) not in ROLES}
     if unknown:
@@ -105,15 +141,17 @@ def profile_env(name: str | None) -> tuple[str, dict, dict]:
         if not isinstance(model, str) or not model.strip():
             raise click.ClickException(f"profile '{name}': '{key}' needs a model id")
         model = model.strip()
-        env[ROLES[role]] = model if model.startswith("copilot/") else f"copilot/{model}"
-    return name, env, extra
+        env[ROLES[role]] = model if connection or model.startswith("copilot/") else f"copilot/{model}"
+    return name, env, extra, connection
 
 
 def models_by_profile() -> dict[str, list[str]]:
     """Copilot model id -> the profiles that use it (for marking them in --list-models)."""
     used: dict[str, list[str]] = {}
     for name in load_profiles()["profiles"]:
-        _, env, _ = profile_env(name)
+        _, env, _, connection = profile_env(name)
+        if connection:
+            continue  # a direct profile's models are not Copilot's
         for model in env.values():
             used.setdefault(model.removeprefix("copilot/"), [])
             if name not in used[model.removeprefix("copilot/")]:
@@ -129,10 +167,17 @@ def list_profiles() -> None:
     click.echo(f"profiles in {PROFILES}:")
     for name in data["profiles"]:
         tags = [t for t, on in (("default", name == default), ("in use", name == current)) if on]
-        _, models, extra = profile_env(name)
+        _, models, extra, connection = profile_env(name)
+        if connection:
+            tags.append("direct, no proxy")
         click.echo(f"\n  {name}{'  (' + ', '.join(tags) + ')' if tags else ''}")
-        for key, model in models.items():
-            click.echo(f"    {role_label(key):<17} {model}")
-        for key, value in extra.items():
-            click.echo(f"    {'env':<17} {key}={value}")
+        print_env(models, {**(connection or {}), **extra}, "    ")
     click.echo(f"\nautostart at login: {'on' if data.get('autostart') else 'off'}")
+
+
+def print_env(models: dict, extra: dict, indent: str) -> None:
+    """Print a profile's roles and env lines (secret values hidden)."""
+    for key, model in models.items():
+        click.echo(f"{indent}{role_label(key):<17} {model}")
+    for key, value in extra.items():
+        click.echo(f"{indent}{'env':<17} {key}={shown(key, value)}")

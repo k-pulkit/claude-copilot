@@ -17,6 +17,7 @@ back exactly as it was.
 ```sh
 claude-copilot --enable                     # Claude Code now runs on Copilot
 claude-copilot --enable --profile claude    # switch to another set of models
+claude-copilot --enable --profile anthropic # Anthropic's API with your own key, no proxy
 claude-copilot --disable                    # back to normal
 ```
 
@@ -40,6 +41,9 @@ Claude Code ──► LiteLLM proxy (127.0.0.1:4100) ──► GitHub Copilot
   then stops the proxy.
 
 Before every change, your settings file is copied to `settings.json.bak-<time>`.
+
+A profile can also skip Copilot and send Claude Code straight to another endpoint, such as
+Anthropic's API with your own key. See [Direct profiles](#direct-profiles-claude-without-copilot).
 
 ## Install
 
@@ -65,14 +69,14 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag:
 
 ```sh
-uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.3.0
+uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.4.0
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.3.0 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install ./claude_copilot-0.3.0-py3-none-any.whl
+gh release download v0.4.0 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install ./claude_copilot-0.4.0-py3-none-any.whl
 ```
 
 ### Making a release
@@ -80,7 +84,7 @@ uv tool install ./claude_copilot-0.3.0-py3-none-any.whl
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -141,6 +145,12 @@ profiles:
     # ...
     env:                         # this profile only; wins over the top-level env
       CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000
+  anthropic:                     # direct: Anthropic's API, no Copilot, no proxy
+    main: claude-sonnet-5-5      # Anthropic model ids, used as written
+    # ...
+    env:
+      ANTHROPIC_BASE_URL: https://api.anthropic.com
+      ANTHROPIC_API_KEY: your-anthropic-api-key
 ```
 
 | Key | Role in Claude Code | Setting it writes |
@@ -165,12 +175,40 @@ Code's default. Write plain Copilot model IDs; the `copilot/` prefix is added fo
 | `autostart:` | `true`: while enabled, a macOS login agent runs `claude-copilot --start` at each login, so the proxy is back after a reboot. `--disable` removes it. |
 
 `--disable` puts each `env` value back to what it was before. The `env` blocks can't set the
-model or proxy settings; use the role keys for models.
+model settings; use the role keys for models.
+
+### Direct profiles: Claude without Copilot
+
+A profile's own `env:` may set `ANTHROPIC_BASE_URL` together with a key. For example, the
+`anthropic` profile above sends Claude Code to `https://api.anthropic.com` with your API
+key. Replace `your-anthropic-api-key` first: `--enable` refuses the placeholder.
+
+There are two ways to give the key, because servers expect it in different headers:
+
+| Key | Sent as | Use it for |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | `x-api-key: <key>` | Anthropic's own API (`sk-ant-api…` keys) |
+| `ANTHROPIC_AUTH_TOKEN` | `Authorization: Bearer <token>` | gateways and proxies that want a bearer token |
+
+Any of these keys may also be `null`, which means "as it was before `--enable`".
+
+Such a profile is called direct, and three things change while it is in use:
+
+- The proxy isn't needed, so switching to the profile stops it. Switching back to a Copilot
+  profile starts it again.
+- The models are used as written, without the `copilot/` prefix. Leave the roles out to keep
+  Claude Code's defaults.
+- The Copilot login isn't needed, and autostart does nothing.
+
+Only a profile's own `env:` can set these keys, not the top-level one. A key set without a
+URL is refused, because it would go to the proxy. A profile that holds a real
+key makes `profiles.yaml` a secret file: the tool creates it readable only by you, and
+warns if others can read it. `--profiles` and `--enable` print `(set)` instead of the key.
 
 The example turns on two settings for every profile:
 
-- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1`: Claude Code talks only to the proxy. It sends
-  no telemetry, error reports or update checks to Anthropic.
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1`: Claude Code sends no telemetry, error
+  reports or update checks to Anthropic.
 - `API_TIMEOUT_MS: 600000`: Claude Code waits up to 10 minutes for a reply. Slower Copilot
   models can take minutes on a long answer.
 
@@ -181,6 +219,7 @@ The example turns on two settings for every profile:
 | `hydrogen` (default) | Gemini 4 Hydrogen | Claude Opus 5.5 | Claude Haiku 5.5, also every subagent | best value in the tests |
 | `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout; longer answers |
 | `cheap` | Claude Haiku 5.5 | Gemini 4 Hydrogen | MAI Code 2 Flash | lowest cost that still passed every test |
+| `anthropic` (direct) | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Anthropic's API with your own key, no Copilot |
 
 ## Choosing models
 

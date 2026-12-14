@@ -3,6 +3,9 @@
 --enable writes a few keys into the "env" block of Claude Code's settings.json and remembers
 what each key held before; --disable puts those values back (or removes the keys). Every
 write first copies settings.json to settings.json.bak-<time>.
+
+A direct profile (one that sets ANTHROPIC_BASE_URL itself) needs no proxy: switching to it
+stops the proxy this tool started, and switching back starts it again.
 """
 import json
 import time
@@ -13,10 +16,7 @@ import click
 from . import autostart, proxy
 from .paths import STATE, TOKEN, load_state, master_key, save_state, write_private
 from .profiles import autostart as autostart_wanted
-from .profiles import profile_env, role_label
-
-# Always written while enabled; every other key (roles, env:) depends on the profile.
-CONNECTION = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
+from .profiles import print_env, profile_env
 
 
 def read_settings(path: Path) -> dict:
@@ -46,38 +46,51 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     The profile is checked before anything changes. Each key's value from before claude-copilot
     first wrote it is kept in state.json; a key the new profile leaves out goes back to it.
     """
-    if not TOKEN.exists():
+    name, models, extra, connection = profile_env(profile)
+    for key, value in (connection or {}).items():
+        if value and value.startswith("your-"):
+            raise click.ClickException(f"profile '{name}': put your real {key} in profiles.yaml first")
+    if not connection and not TOKEN.exists():
         raise click.ClickException(f"no Copilot login at {TOKEN}; run claude-copilot --login first")
-    name, models, extra = profile_env(profile)
-    want_autostart = autostart_wanted()
+    want_autostart = autostart_wanted() and not connection
     state = load_state()
     if state.get("enabled"):
         if Path(state["settings"]) != settings or state["port"] != port:
             raise click.ClickException(
                 f"enabled on {state['settings']} (port {state['port']}); "
                 "run claude-copilot --disable before changing --settings or --port")
-        if not proxy.healthy(port):
-            state["pid"] = proxy.start(port)
     else:
-        state = {"enabled": True, "pid": proxy.start(port), "port": port, "settings": str(settings)}
+        state = {"enabled": True, "pid": None, "port": port, "settings": str(settings)}
+    if connection:
+        if state.get("pid"):  # only a proxy this tool started
+            proxy.stop(state["pid"])
+        state["pid"] = None
+    elif not proxy.healthy(port):
+        state["pid"] = proxy.start(port)
     data = read_settings(settings)
     env = data.setdefault("env", {})
     previous = state.setdefault("previous", {})
-    restore(env, previous, [k for k in previous if k not in CONNECTION])  # undo the last profile
-    writes = {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_AUTH_TOKEN": master_key(),
-              **models, **extra}
-    for key in writes:
+    restore(env, previous, previous)  # undo the last profile, connection included
+    if connection:  # a None value stays as restored: the user's own, or unset
+        writes = {k: v for k, v in connection.items() if v is not None}
+    else:
+        writes = {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_AUTH_TOKEN": master_key()}
+    writes.update({**models, **extra})
+    # A profile that gives one kind of key drops the other, so no stray key goes to its server.
+    auth = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+    drops = [k for k in auth if connection and k not in connection and any(connection.get(o) for o in auth)]
+    for key in [*writes, *drops]:
         previous.setdefault(key, env.get(key))  # first time we touch it: remember the user's value
     env.update(writes)
+    for key in drops:
+        env.pop(key, None)
     write_settings(settings, data)
     switched = state.get("profile") not in (None, name)
     state["profile"] = name
+    state["direct"] = bool(connection)
     save_state(state)
     click.echo(f"{'switched to' if switched else 'Claude Code now uses'} profile '{name}' ({settings}):")
-    for key, model in models.items():
-        click.echo(f"  {role_label(key):<17} {model}")
-    for key, value in extra.items():
-        click.echo(f"  {'env':<17} {key}={value}")
+    print_env(models, {**(connection or {}), **extra}, "  ")
     if want_autostart:
         autostart.install()
     else:
@@ -98,7 +111,8 @@ def disable() -> None:
         data.pop("env", None)
     write_settings(settings, data)
     click.echo(f"restored Claude Code settings ({settings})")
-    proxy.stop(state.get("pid"))
+    if not state.get("direct"):
+        proxy.stop(state.get("pid"))
     autostart.remove()
     STATE.unlink()
 
@@ -108,6 +122,9 @@ def start() -> None:
     state = load_state()
     if not state.get("enabled"):
         click.echo("not enabled; nothing to start")
+        return
+    if state.get("direct"):
+        click.echo(f"profile '{state.get('profile')}' is direct; it needs no proxy")
         return
     if proxy.healthy(state["port"]):
         click.echo(f"proxy already answering on 127.0.0.1:{state['port']}")
@@ -122,6 +139,9 @@ def status() -> None:
     click.echo(f"Copilot login: {'yes' if TOKEN.exists() else 'no (run --login)'}")
     if not state.get("enabled"):
         click.echo("disabled")
+        return
+    if state.get("direct"):
+        click.echo(f"enabled · profile {state.get('profile', '?')} (direct, no proxy) · settings {state['settings']}")
         return
     pid = state.get("pid")
     click.echo(f"enabled · profile {state.get('profile', '?')} · settings {state['settings']} · "
