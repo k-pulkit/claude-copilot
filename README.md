@@ -104,7 +104,8 @@ Sessions that were already open keep the settings they started with. Only new se
 |---|---|
 | `--login` | One-time GitHub device login for Copilot. The code stays valid for about 15 minutes. |
 | `--enable [--profile NAME]` | Starts the proxy if needed and applies a profile. If already enabled, switches to `NAME`. |
-| `--disable` | Restores Claude Code's settings and stops the proxy, if `--enable` started it. |
+| `--disable` | Restores Claude Code's settings, stops the proxy if `--enable` started it, and removes the login agent. |
+| `--start` | Starts the proxy again if it is enabled but stopped, for example after a reboot. |
 | `--status` | Shows the login, the active profile, and whether the proxy answers. |
 | `--profiles` | Lists the profiles and the model for each role. |
 | `--usage` | Shows Copilot credits used and left this month, and a daily allowance until the reset. |
@@ -122,6 +123,11 @@ the file is yours: the tool never overwrites it.
 
 ```yaml
 default: hydrogen
+autostart: true                  # restart the proxy at login while enabled (macOS)
+
+env:                             # extra Claude Code settings, for every profile
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+  API_TIMEOUT_MS: 600000
 
 profiles:
   hydrogen:
@@ -129,6 +135,12 @@ profiles:
     default: gemini-4-hydrogen   # everyday work: /model sonnet, most subagents
     strong: claude-opus-5.5      # hard problems: /model opus
     small: claude-haiku-5.5      # background work, haiku subagents
+    subagent: claude-haiku-5.5   # every subagent
+  claude:
+    main: claude-sonnet-5.5
+    # ...
+    env:                         # this profile only; wins over the top-level env
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000
 ```
 
 | Key | Role in Claude Code | Setting it writes |
@@ -144,12 +156,30 @@ inside Claude Code, for example `/model opus` or `"model": "haiku"` in a subagen
 profile you can use either name for a role, but not both. Leave a role out to keep Claude
 Code's default. Write plain Copilot model IDs; the `copilot/` prefix is added for you.
 
+### Other settings in the file
+
+| Key | What it does |
+|---|---|
+| `env:` (top level) | Any other Claude Code setting, as env variables, for every profile. |
+| `env:` (in a profile) | The same, for that profile only. It wins over the top level on the same name. |
+| `autostart:` | `true`: while enabled, a macOS login agent runs `claude-copilot --start` at each login, so the proxy is back after a reboot. `--disable` removes it. |
+
+`--disable` puts each `env` value back to what it was before. The `env` blocks can't set the
+model or proxy settings; use the role keys for models.
+
+The example turns on two settings for every profile:
+
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1`: Claude Code talks only to the proxy. It sends
+  no telemetry, error reports or update checks to Anthropic.
+- `API_TIMEOUT_MS: 600000`: Claude Code waits up to 10 minutes for a reply. Slower Copilot
+  models can take minutes on a long answer.
+
 ### Shipped profiles
 
 | Profile | Main / default | Strong | Small | Why |
 |---|---|---|---|---|
-| `hydrogen` (default) | Gemini 4 Hydrogen | Claude Opus 5.5 | Claude Haiku 5.5 | best value in the tests |
-| `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout |
+| `hydrogen` (default) | Gemini 4 Hydrogen | Claude Opus 5.5 | Claude Haiku 5.5, also every subagent | best value in the tests |
+| `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout; longer answers |
 | `cheap` | Claude Haiku 5.5 | Gemini 4 Hydrogen | MAI Code 2 Flash | lowest cost that still passed every test |
 
 ## Choosing models
@@ -204,6 +234,7 @@ Everything lives in `~/.claude/claude-copilot/`, a folder only you can read:
 | `github_copilot/access-token` | the Copilot login from `--login` |
 | `state.json` | only while enabled: profile, port, and the settings to restore |
 | `proxy.log` | the proxy's log |
+| `~/Library/LaunchAgents/io.github.k-pulkit.claude-copilot.plist` | only with `autostart: true`, while enabled: the login agent |
 
 Set `CLAUDE_COPILOT_HOME` to use another folder.
 
@@ -258,6 +289,7 @@ The command is built with [click](https://click.palletsprojects.com/). Each modu
 | `profiles.py` | read and check `profiles.yaml`; role names and aliases |
 | `copilot.py` | talk to Copilot: `--login`, `--usage`, `--list-models` |
 | `proxy.py` | start, check and stop the LiteLLM proxy |
+| `autostart.py` | the macOS login agent that runs `--start` |
 | `paths.py` | where files live, and writing them owner-only |
 | `config.yaml` | LiteLLM's routes: `copilot/<id>` to Copilot |
 | `profiles.yaml` | the example profiles, copied to your folder on first use |

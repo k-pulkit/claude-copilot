@@ -1,35 +1,54 @@
 # claude-copilot profiles. Switch with: claude-copilot --enable --profile <name>
+# See what each profile sets: claude-copilot --profiles. Copilot's models: claude-copilot --list-models.
 #
-# Each key sets one Claude Code model role. Claude Code names its roles by size (opus, sonnet,
-# haiku: that is what you type in /model or in a subagent's "model"); here you may use either
-# name for a role, not both:
+# ROLES. Each key sets one Claude Code model role. Claude Code names its roles by size (opus,
+# sonnet, haiku: that is what you type in /model or in a subagent's "model"); here you may use
+# either name for a role, not both:
 #   main                the model a new session starts with                [ANTHROPIC_MODEL]
 #   default  / sonnet   everyday work: /model sonnet, most subagents       [ANTHROPIC_DEFAULT_SONNET_MODEL]
 #   strong   / opus     hard problems: /model opus, opus subagents         [ANTHROPIC_DEFAULT_OPUS_MODEL]
 #   small    / haiku    cheap and fast: background work (titles, summaries)
 #                       and haiku subagents                                [ANTHROPIC_DEFAULT_HAIKU_MODEL]
 #   subagent            one model for every subagent, overriding the above [CLAUDE_CODE_SUBAGENT_MODEL]
-#
+#                       (in headless -p runs the built-in Explore agent ignored it)
 # Leave a role out to keep Claude Code's default for it. Models are Copilot model ids;
-# "copilot/" is added for you. claude-copilot --profiles shows what each profile uses.
-# Costs below are rough Copilot credits per 1M input tokens, measured in bench/.
+# "copilot/" is added for you. Costs are rough Copilot credits per 1M input tokens (bench/).
+#
+# ENV. Any other Claude Code setting, as env variables: the top-level env: applies to every
+# profile, and a profile's own env: adds to it (and wins on the same name). --disable puts
+# each one back to what it was before. Values are written as text.
+#
+# AUTOSTART. true: while enabled, a macOS login agent restarts the proxy after a reboot,
+# so Claude Code doesn't find it gone. false: run claude-copilot --start yourself.
 
 default: hydrogen
+autostart: true
+
+env:
+  # Claude Code talks only to the proxy: no telemetry, error reports or update checks to Anthropic.
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+  # Wait up to 10 minutes for a reply; slower Copilot models can take minutes on a long answer.
+  API_TIMEOUT_MS: 600000
 
 profiles:
-  # Best value in the tests: Hydrogen (~150) for the work, Haiku 5.5 (~12) for the small role.
+  # Best value in the tests: Hydrogen (~150) for the work, Haiku 5.5 (~12) for the small role
+  # and for every subagent.
   hydrogen:
     main: gemini-4-hydrogen
     default: gemini-4-hydrogen
     strong: claude-opus-5.5
     small: claude-haiku-5.5
+    subagent: claude-haiku-5.5
 
   # Claude models all the way: Sonnet 5.5 (~250) for the work, Opus 5.5 (~500) on request.
+  # Subagents follow the model each one asks for (no subagent: key).
   claude:
     main: claude-sonnet-5.5
     default: claude-sonnet-5.5
     strong: claude-opus-5.5
     small: claude-haiku-5.5
+    env:
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: 32000   # longer answers for this profile only
 
   # Cheapest that still passed every test: Haiku 5.5 does the work, MAI Code 2 Flash (~4) the rest.
   cheap:

@@ -9,7 +9,7 @@ import click
 
 from . import copilot, profiles, switch
 
-ACTIONS = ("login", "enable", "disable", "status", "profiles", "usage", "list_models")
+ACTIONS = ("login", "enable", "disable", "start", "status", "profiles", "usage", "list_models")
 
 EPILOG = """\b
 Examples:
@@ -19,6 +19,7 @@ Examples:
   claude-copilot --list-models                Copilot's models (cached)
   claude-copilot --list-models --sync         ask Copilot again (costs a few credits)
   claude-copilot --usage                      credits used and left this month
+  claude-copilot --start                      restart the proxy after a reboot
   claude-copilot --disable                    put Claude Code back as it was
 
 \b
@@ -39,6 +40,9 @@ Docs: https://github.com/k-pulkit/claude-copilot
                    "While enabled, use it again with --profile to switch.")
 @click.option("--disable", is_flag=True,
               help="Put Claude Code's settings back exactly as before --enable, and stop the proxy.")
+@click.option("--start", is_flag=True,
+              help="Start the proxy again if it is enabled but stopped, e.g. after a reboot. "
+                   "With autostart: true this runs at each login.")
 @click.option("--status", is_flag=True, help="Show the login, the active profile and whether the proxy answers.")
 @click.option("--profiles", is_flag=True, help="List your profiles and the model each one uses for each role.")
 @click.option("--usage", is_flag=True,
@@ -84,6 +88,8 @@ def main(ctx: click.Context, sync: bool, profile: str | None, port: int, setting
         switch.enable(port, settings_file.expanduser(), profile)
     elif action == "disable":
         switch.disable()
+    elif action == "start":
+        switch.start()
     elif action == "status":
         switch.status()
     elif action == "profiles":
