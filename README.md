@@ -65,14 +65,14 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag:
 
 ```sh
-uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.2.0
+uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.3.0
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.2.0 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install ./claude_copilot-0.2.0-py3-none-any.whl
+gh release download v0.3.0 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install ./claude_copilot-0.3.0-py3-none-any.whl
 ```
 
 ### Making a release
@@ -80,7 +80,7 @@ uv tool install ./claude_copilot-0.2.0-py3-none-any.whl
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
