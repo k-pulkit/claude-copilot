@@ -61,6 +61,10 @@ autostart: true
 # or any failure). Replaces auto mode's check on Copilot profiles. true uses claude-haiku-5.5;
 # a Copilot model id uses that model. Decisions are logged to guard.log.
 guard: false
+# Folders of your own Claude Code tools (skills, plugins, helper scripts). The guard lets their
+# scripts run and their files be read without asking; writing or deleting there still asks.
+# Left out, these three are used; [] trusts none.
+# guard_trust: [~/.claude/tools, ~/.claude/skills, ~/.claude/plugins]
 # ca_bundle: ~/certs/company-ca.pem
 
 env:

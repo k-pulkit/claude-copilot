@@ -256,6 +256,18 @@ def autostart() -> bool:
 
 
 GUARD_MODEL = "claude-haiku-5.5"
+# Folders of the user's own Claude Code tools, whose scripts the guard treats as routine.
+GUARD_TRUST = ["~/.claude/tools", "~/.claude/skills", "~/.claude/plugins"]
+
+
+def guard_trust() -> list[str]:
+    """Folders whose scripts the guard may allow (profiles.yaml guard_trust:, else GUARD_TRUST)."""
+    value = load_profiles().get("guard_trust", GUARD_TRUST)
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+        raise click.ClickException(f"{PROFILES}: 'guard_trust' must be a list of folders")
+    return [v.strip() for v in value]
 
 
 def guard() -> str | None:

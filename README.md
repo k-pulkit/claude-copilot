@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.9 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.9/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.10 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.10/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.9 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.9-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.9/requirements.lock
+gh release download v0.5.10 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.10-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.10/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.9 && git push origin v0.5.9
+git tag v0.5.10 && git push origin v0.5.10
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -497,6 +497,10 @@ through the proxy whether the action is routine work in the project:
 - Each check took 0.6 to 1.7 seconds and a fraction of a credit in the tests. Decisions are
   logged to `guard.log`, with the command cut to 80 characters.
 - `guard: claude-sonnet-5` (any Copilot model id) checks on that model instead.
+- Scripts in your own Claude Code tool folders run without asking, and their files can be
+  read: `~/.claude/tools`, `~/.claude/skills` and `~/.claude/plugins` by default. Writing or
+  deleting there still asks, and a trusted script chained with a dangerous command is still
+  denied. Set your own list with `guard_trust: [~/.claude/tools, ~/my-scripts]`, or `[]` for none.
 - `--disable`, or `guard: false` and `--enable` again, removes the hook. Other hooks in your
   settings stay as they are.
 

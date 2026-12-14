@@ -8,6 +8,7 @@ A direct profile (one that sets ANTHROPIC_BASE_URL itself) needs no proxy: switc
 stops the proxy this tool started, and switching back starts it again.
 """
 import json
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -21,6 +22,7 @@ from ..proxy import server as proxy
 from .profiles import autostart as autostart_wanted
 from .profiles import ca_bundle, print_env, profile_env, resolve
 from .profiles import guard as guard_model
+from .profiles import guard_trust
 
 
 # The window Claude Code assumes for a model name it doesn't know (otherwise 1M tokens), and
@@ -42,7 +44,7 @@ GUARD_MARK = "claude_copilot/claude/guard.py"
 GUARD_TOOLS = "Bash|PowerShell|WebFetch"
 
 
-def set_guard(data: dict, port: int | None, model: str | None) -> None:
+def set_guard(data: dict, port: int | None, model: str | None, trust: list[str] = ()) -> None:
     """Remove the guard hook from Claude Code's settings, then add it back when model is set.
 
     Other hooks in the settings are left as they are.
@@ -58,6 +60,7 @@ def set_guard(data: dict, port: int | None, model: str | None) -> None:
     if model:
         script = Path(__file__).with_name("guard.py")
         command = f'"{sys.executable}" -I "{script}" --port {port} --model copilot/{model}'
+        command += "".join(f" --trust {shlex.quote(t)}" for t in trust)
         entries.append({"matcher": GUARD_TOOLS, "hooks": [{"type": "command", "command": command, "timeout": 30}]})
     if entries:
         hooks["PreToolUse"] = entries
@@ -150,7 +153,7 @@ def enable(port: int, settings: Path, profile: str | None) -> None:
     for key in drops:
         env.pop(key, None)
     guarded = None if connection else guard_model()
-    set_guard(data, port, guarded)
+    set_guard(data, port, guarded, guard_trust() if guarded else [])
     write_settings(settings, data)
     switched = state.get("profile") not in (None, name)
     state["profile"] = name
