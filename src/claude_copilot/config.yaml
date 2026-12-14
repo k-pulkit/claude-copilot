@@ -1,0 +1,13 @@
+# LiteLLM test proxy: GitHub Copilot models only, for trying Claude Code tool use.
+# Clients ask for "copilot/<copilot model id>", e.g. copilot/gemini-4-hydrogen.
+model_list:
+  - model_name: "copilot/*"
+    litellm_params:
+      model: "github_copilot/*"
+
+litellm_settings:
+  # Gemini and GPT models reject some Anthropic-only fields Claude Code sends; drop them.
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

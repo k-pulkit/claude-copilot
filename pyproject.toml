@@ -1,0 +1,14 @@
+[project]
+name = "claude-copilot"
+version = "0.1.0"
+description = "Run Claude Code on GitHub Copilot models through a local LiteLLM proxy."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["litellm[proxy]==1.113.4", "pyyaml>=6"]
+
+[project.scripts]
+claude-copilot = "claude_copilot:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
