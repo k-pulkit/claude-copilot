@@ -75,6 +75,15 @@ profiles:
     strong: gemini-4-hydrogen
     small: mai-code-2-flash
 
+  # Copilot's auto mode: Copilot picks the model for each message you type (gpt-5.3-codex or
+  # mai-code-2-flash on 2026-12-14), at a 10% discount; the pick stays while Claude Code works
+  # on that message. /model opus still gives Opus. fusion works the same as auto.
+  auto:
+    main: auto
+    default: auto
+    strong: claude-opus-5.5
+    small: mai-code-2-flash
+
   # Straight to Anthropic's API with your API key, no Copilot. Put your key in first.
   # Models are Anthropic model ids, used as written.
   anthropic:

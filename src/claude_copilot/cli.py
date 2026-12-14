@@ -21,7 +21,7 @@ Examples:
   claude-copilot --enable                     default profile; open a new Claude Code session
   claude-copilot --enable --profile claude    switch profile while enabled
   claude-copilot --list-models                Copilot's models (cached)
-  claude-copilot --list-models --sync         read Copilot's list again
+  claude-copilot --list-models --sync         ask Copilot again (a few credits)
   claude-copilot --usage                      credits used and left this month
   claude-copilot --start                      restart the proxy after a reboot
   claude-copilot --disable                    put Claude Code back as it was
@@ -62,7 +62,7 @@ Docs: https://github.com/k-pulkit/claude-copilot
               help="Check this install against the scanned lock of dependencies: reinstall each one "
                    "with uv in strict hash mode, then check versions, file hashes and startup hooks.")
 @click.option("--sync", is_flag=True,
-              help="With --list-models: read Copilot's list again instead of using the cache. Costs no credits.")
+              help="With --list-models: ask Copilot again instead of using the cache. Costs a few credits.")
 @click.option("--profile", metavar="NAME",
               help="With --enable: the profile to use. Default: the 'default' profile in profiles.yaml.")
 @click.option("--port", type=int, default=4100, show_default=True, help="Port for the local proxy.")

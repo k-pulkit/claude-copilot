@@ -5,7 +5,8 @@ Everything lives in one folder, ~/.claude/claude-copilot/ (CLAUDE_COPILOT_HOME c
     profiles.yaml                 the user's profiles (seeded from the packaged example)
     master_key                    the key Claude Code sends to the proxy
     state.json                    only while enabled: profile, port, settings to restore
-    models.json                   the cached Copilot model list (--list-models)
+    models.json                   Copilot's model API answer: models and token limits (a week)
+    cli-models.json               the Copilot CLI's model list (--list-models, until --sync)
     proxy.log                     the proxy's output
     github_copilot/access-token   the Copilot login (--login)
 """
@@ -21,6 +22,7 @@ STATE = HOME / "state.json"
 LOG = HOME / "proxy.log"
 PROFILES = HOME / "profiles.yaml"
 MODELS_CACHE = HOME / "models.json"
+CLI_MODELS_CACHE = HOME / "cli-models.json"
 
 # LiteLLM reads the Copilot login from GITHUB_COPILOT_TOKEN_DIR; keep it with the rest of our
 # files. Set here, at import, so both --login and the proxy we start see the same folder.

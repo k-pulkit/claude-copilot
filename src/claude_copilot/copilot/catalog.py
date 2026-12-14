@@ -8,10 +8,12 @@ Claude Code doesn't know copilot/ model names, so it assumes a window of 1M toke
 compact too late for most of them (Copilot caps claude-haiku-5.5 at 100k prompt tokens, for
 example). --enable sets CLAUDE_CODE_MAX_CONTEXT_TOKENS and CLAUDE_CODE_MAX_OUTPUT_TOKENS from
 these limits, unless the profile sets them. The catalog is cached in models.json for a week;
---list-models --sync reads it again.
+--list-models --sync reads it again. When the API can't be read and nothing is cached, the
+built-in copy (builtin_models.json, shipped with this release) stands in.
 """
 import datetime
 import json
+from importlib.resources import files
 
 import click
 
@@ -49,36 +51,69 @@ def fetch() -> dict[str, dict]:
     return out
 
 
-def load(refresh: bool = False, strict: bool = False) -> tuple[dict[str, dict], str]:
-    """The catalog and when it was read: from the cache, or from Copilot when asked or stale.
+def builtin() -> tuple[dict[str, dict], str]:
+    """The copy shipped with this release, and where it came from."""
+    data = json.loads(files("claude_copilot.copilot").joinpath("builtin_models.json").read_text())
+    return data["models"], f"the built-in list ({data['captured']})"
 
-    strict: a failed read is an error (for --list-models). Otherwise it falls back to the cache,
-    or to nothing (for --enable: limits help, they never block).
+
+def load(refresh: bool = False, strict: bool = False) -> tuple[dict[str, dict], str]:
+    """The catalog and where it came from: the cache, or Copilot's API when asked or stale.
+
+    strict: a failed read is an error. Otherwise it falls back to the cache, then to the
+    built-in list, with a note (limits help, they never block).
     """
     cache = json.loads(MODELS_CACHE.read_text()) if MODELS_CACHE.exists() else None
     if cache and not isinstance(cache.get("models"), dict):
         cache = None  # the older list format, from the Copilot CLI: read again
     fresh = cache and datetime.datetime.now() - datetime.datetime.fromisoformat(cache["fetched_at"]) < MAX_AGE
     if fresh and not refresh:
-        return cache["models"], cache["fetched_at"]
+        return cache["models"], f"Copilot's API, read {cache['fetched_at']}"
     try:
         with github_errors("could not read Copilot's model list"):
             cache = {"fetched_at": datetime.datetime.now().isoformat(timespec="seconds"), "models": fetch()}
     except click.ClickException as e:
-        if strict or not cache:
-            if strict:
-                raise
-            click.echo(f"note: {e.format_message()}", err=True)
-            return {}, "never"
-        click.echo(f"note: {e.format_message()}; using the list from {cache['fetched_at']}", err=True)
-        return cache["models"], cache["fetched_at"]
+        if strict:
+            raise
+        if cache:
+            click.echo(f"note: {e.format_message()}; using the list from {cache['fetched_at']}", err=True)
+            return cache["models"], f"Copilot's API, read {cache['fetched_at']} (cached)"
+        models, where = builtin()
+        click.echo(f"note: {e.format_message()}; using {where}", err=True)
+        return models, where
     write_private(MODELS_CACHE, json.dumps(cache, indent=1))
-    return cache["models"], cache["fetched_at"]
+    return cache["models"], f"Copilot's API, read {cache['fetched_at']}"
+
+
+_auto: dict | None = None
+
+
+def auto_entry() -> dict:
+    """Limits for auto and fusion: the smallest among the models Copilot's auto mode may pick.
+
+    Asks Copilot's auto-mode session (no credits) which models those are; {} when it can't.
+    """
+    global _auto
+    if _auto is None:
+        try:
+            from ..proxy.auto_router import new_session
+            picks = new_session()["available_models"]
+            known = load()[0]
+            entries = [known[m] for m in picks if m in known]
+            _auto = {"models": picks, "prompt": min(e["prompt"] for e in entries),
+                     "output": min(output_limit(e) or 0 for e in entries) or None} if entries else {}
+        except Exception as e:
+            click.echo(f"note: could not ask Copilot which models auto picks from ({e})", err=True)
+            _auto = {}
+    return _auto
 
 
 def entry(model: str) -> dict:
     """A model's catalog entry, by id with or without copilot/ ({} when unknown)."""
-    return load()[0].get(model.removeprefix("copilot/"), {})
+    model = model.removeprefix("copilot/")
+    if model in ("auto", "fusion"):
+        return auto_entry()
+    return load()[0].get(model, {})
 
 
 def prompt_limit(model: str) -> int | None:

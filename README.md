@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.4 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.4/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.5 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.5/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.4 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.4-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.4/requirements.lock
+gh release download v0.5.5 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.5-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.5/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.4 && git push origin v0.5.4
+git tag v0.5.5 && git push origin v0.5.5
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -292,6 +292,7 @@ The example turns on two settings for every profile:
 | `hydrogen` (default) | Gemini 4 Hydrogen | Claude Opus 5.5 | Claude Haiku 5.5, also every subagent | best value in the tests |
 | `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout; replies capped at 32k tokens |
 | `cheap` | Claude Haiku 5.5 | Gemini 4 Hydrogen | MAI Code 2 Flash | lowest cost that still passed every test |
+| `auto` | Copilot picks per message | Claude Opus 5.5 | MAI Code 2 Flash | Copilot's auto mode, 10% cheaper |
 | `anthropic` (direct) | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Anthropic's API with your own key, no Copilot |
 
 ## Choosing models
@@ -314,10 +315,40 @@ profiles that use each model:
 
 <img src="docs/list-models.svg" alt="claude-copilot --list-models output: 30 Copilot models grouped by provider" width="640">
 
-The list comes from Copilot's own model API, the one Copilot's apps use. Reading it costs no
-credits. It lists the models your plan offers and your organization allows, with their token
-limits. It is cached in `~/.claude/claude-copilot/models.json` for a week, and
-`--list-models --sync` reads it again.
+The list comes from the first of these that answers (the same order cognitune uses):
+
+1. The [Copilot CLI](https://github.com/github/copilot-cli), asked to name its models. This is
+   what Copilot itself offers you. It takes about 10 seconds and a few credits, so the answer is
+   kept in `cli-models.json` until `--list-models --sync`.
+2. Copilot's model API, the one Copilot's apps use. It needs only `--login` and costs no
+   credits. It lists the models your plan offers and your organization allows.
+3. The built-in list shipped with this release, when neither answers.
+
+The token limits always come from the API (cached in `models.json` for a week), or from the
+built-in list when the API can't be read. A model the CLI names that the API doesn't know is
+listed with `?` limits and a note, because the proxy may refuse it.
+
+### Auto mode: `auto` and `fusion`
+
+A profile can name `auto` as a model, and Copilot then picks the model for each message, the
+way Copilot's own auto mode does. `fusion` works the same. Copilot's API has no model by these
+names, so the proxy does the picking (`proxy/auto_router.py`) in three steps:
+
+1. It asks Copilot's auto-mode session which models auto may use. On 2026-12-14 that was
+   `gpt-5.3-codex` and `mai-code-2-flash`, at a 10% discount.
+2. For each message you type, it asks Copilot's router which of them fits. "Reply with OK."
+   went to `mai-code-2-flash`.
+3. It sends the request to that model. The pick stays while Claude Code works through tool
+   calls for that message, so one task doesn't switch models halfway.
+
+`proxy.log` has a line for each pick. If Copilot's session or router doesn't answer, the
+proxy uses Copilot's default pick, so Claude Code keeps working. `--enable` sets the context
+window and reply length to the smallest limits among the models auto may pick.
+
+These session and router endpoints aren't documented. They come from VS Code's Copilot Chat
+source, and Copilot can change them. `fusion`'s higher tiers, which Copilot picks inside its
+own apps, aren't reachable this way. `--enable` refuses a profile that names
+them.
 
 To see how much of your monthly allowance is left:
 
@@ -342,6 +373,7 @@ Everything lives in `~/.claude/claude-copilot/`, a folder only you can read:
 |---|---|
 | `profiles.yaml` | your profiles |
 | `models.json` | Copilot's model list with token limits, cached for a week |
+| `cli-models.json` | the Copilot CLI's model list, kept until `--list-models --sync` |
 | `master_key` | the key Claude Code sends to the proxy |
 | `github_copilot/access-token` | the Copilot login from `--login` |
 | `state.json` | only while enabled: profile, port, and the settings to restore |
@@ -467,12 +499,14 @@ src/claude_copilot/
   proxy/              the local LiteLLM proxy
     server.py           start, check and stop it
     autostart.py        the macOS login agent that runs --start
+    auto_router.py      copilot/auto and copilot/fusion: picks the model per message
     config.yaml         LiteLLM's routes: copilot/<id> to Copilot
   copilot/            GitHub Copilot, called directly (not through the proxy)
     login.py            --login: the device login
     usage.py            --usage: credits used and left
-    models.py           --list-models: print the catalog by provider
-    catalog.py          Copilot's model list and token limits, from its API (cached)
+    models.py           --list-models: the Copilot CLI's list, else the API's, else built-in
+    catalog.py          Copilot's model API: models and token limits (cached)
+    builtin_models.json the fallback list, captured from the API at release
     errors.py           short messages instead of tracebacks, with fixes for certificate errors
   security/
     verify.py           --verify: check the install against requirements.lock
