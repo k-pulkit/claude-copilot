@@ -77,10 +77,18 @@ profiles:
 
   # Copilot's auto mode: Copilot picks the model for each message you type (gpt-5.3-codex or
   # mai-code-2-flash on 2026-12-14), at a 10% discount; the pick stays while Claude Code works
-  # on that message. /model opus still gives Opus. fusion works the same as auto.
+  # on that message. /model opus still gives Opus.
   auto:
     main: auto
     default: auto
+    strong: claude-opus-5.5
+    small: mai-code-2-flash
+
+  # Copilot Fusion: routed the same way as auto (Fusion's higher tiers exist only inside
+  # Copilot's own apps).
+  fusion:
+    main: fusion
+    default: fusion
     strong: claude-opus-5.5
     small: mai-code-2-flash
 

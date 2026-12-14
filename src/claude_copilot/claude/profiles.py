@@ -50,16 +50,25 @@ def role_label(env_key: str) -> str:
 
 
 def load_profiles() -> dict:
-    """The user's profiles file, made from the packaged example on first use."""
+    """The user's profiles file, made from the packaged example on first use.
+
+    Profiles shipped with this release that the file doesn't have (a file made by an older
+    release, say) are added after the file's own, and named in data["builtin"]. A profile in
+    the file wins over a shipped one with the same name.
+    """
     import yaml
 
+    shipped_text = files("claude_copilot.claude").joinpath("profiles.yaml").read_text()
     if not PROFILES.exists():
         PROFILES.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        PROFILES.write_text(files("claude_copilot.claude").joinpath("profiles.yaml").read_text())
+        PROFILES.write_text(shipped_text)
         PROFILES.chmod(0o600)  # a direct profile may hold a token
     data = yaml.safe_load(PROFILES.read_text()) or {}
     if not isinstance(data.get("profiles"), dict) or not data["profiles"]:
         raise click.ClickException(f"{PROFILES}: needs a 'profiles:' map with at least one profile")
+    shipped = yaml.safe_load(shipped_text)["profiles"]
+    data["builtin"] = [n for n in shipped if n not in data["profiles"]]
+    data["profiles"] = {**data["profiles"], **{n: shipped[n] for n in data["builtin"]}}
     return data
 
 
@@ -142,7 +151,7 @@ def profile_env(name: str | None) -> tuple[str, dict, dict, dict | None]:
     name = name or data.get("default") or next(iter(data["profiles"]))
     profile = data["profiles"].get(name)
     if profile is None:
-        raise click.ClickException(f"no profile '{name}' in {PROFILES}; have: {', '.join(data['profiles'])}")
+        raise click.ClickException(f"no profile '{name}' in {PROFILES} or built in; have: {', '.join(data['profiles'])}")
     if not isinstance(profile, dict) or not profile:
         raise click.ClickException(f"profile '{name}' in {PROFILES} is empty")
     own = check_env(profile.get("env"), f"profile '{name}'", connection=True)
@@ -198,6 +207,8 @@ def list_profiles() -> None:
         _, models, extra, connection = profile_env(name)
         if connection:
             tags.append("direct, no proxy")
+        if name in data["builtin"]:
+            tags.append("built in; copy it into the file to change it")
         click.echo(f"\n  {name}{'  (' + ', '.join(tags) + ')' if tags else ''}")
         print_env(models, {**(connection or {}), **extra}, "    ")
     click.echo(f"\nautostart at login: {'on' if data.get('autostart') else 'off'}")

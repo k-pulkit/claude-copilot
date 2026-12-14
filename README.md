@@ -85,15 +85,15 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 Install a version straight from the tag, pinned to that version's lock, then check it:
 
 ```sh
-uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.5 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.5/requirements.lock
+uv tool install --python 3.12 git+https://github.com/k-pulkit/claude-copilot@v0.5.6 -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.6/requirements.lock
 claude-copilot --verify
 ```
 
 Or download the wheel and install that file:
 
 ```sh
-gh release download v0.5.5 -R k-pulkit/claude-copilot -p '*.whl'
-uv tool install --python 3.12 ./claude_copilot-0.5.5-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.5/requirements.lock
+gh release download v0.5.6 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install --python 3.12 ./claude_copilot-0.5.6-py3-none-any.whl -c https://raw.githubusercontent.com/k-pulkit/claude-copilot/v0.5.6/requirements.lock
 claude-copilot --verify
 ```
 
@@ -154,7 +154,7 @@ lock only after scanning the new versions; the command that makes it is in its h
 Set `version` in `pyproject.toml`, commit, then push a matching tag:
 
 ```sh
-git tag v0.5.5 && git push origin v0.5.5
+git tag v0.5.6 && git push origin v0.5.6
 ```
 
 The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
@@ -293,7 +293,12 @@ The example turns on two settings for every profile:
 | `claude` | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Claude models throughout; replies capped at 32k tokens |
 | `cheap` | Claude Haiku 5.5 | Gemini 4 Hydrogen | MAI Code 2 Flash | lowest cost that still passed every test |
 | `auto` | Copilot picks per message | Claude Opus 5.5 | MAI Code 2 Flash | Copilot's auto mode, 10% cheaper |
+| `fusion` | Copilot picks per message | Claude Opus 5.5 | MAI Code 2 Flash | the same as `auto` here |
 | `anthropic` (direct) | Claude Sonnet 5.5 | Claude Opus 5.5 | Claude Haiku 5.5 | Anthropic's API with your own key, no Copilot |
+
+These profiles are always there, even when your `profiles.yaml` was made by an older release
+that didn't have them. `--profiles` marks those as "built in". A profile in your file wins over
+a built-in one with the same name, so to change a built-in profile, copy it into your file.
 
 ## Choosing models
 
