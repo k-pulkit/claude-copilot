@@ -53,6 +53,40 @@ git clone git@github.com:k-pulkit/claude-copilot.git ~/Dev/claude-copilot
 installs the `claude-copilot` command with `uv tool install --editable`, so edits in the repo
 apply at once. It's safe to run again.
 
+### From a release, without cloning
+
+Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/releases) has:
+
+- `claude_copilot-<version>-py3-none-any.whl`: the installable package
+- `claude_copilot-<version>.tar.gz`: the source package
+- `claude-copilot-<version>.zip`: the whole repo, including `bench/` and `setup.sh`
+
+Install a version straight from the tag (the repo is private, so this uses your GitHub SSH
+access):
+
+```sh
+uv tool install git+ssh://git@github.com/k-pulkit/claude-copilot.git@v0.1.0
+```
+
+Or download the wheel and install that file:
+
+```sh
+gh release download v0.1.0 -R k-pulkit/claude-copilot -p '*.whl'
+uv tool install ./claude_copilot-0.1.0-py3-none-any.whl
+```
+
+### Making a release
+
+Set `version` in `pyproject.toml`, commit, then push a matching tag:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The [release workflow](.github/workflows/release.yml) checks that the tag matches the version,
+builds the package, checks that it installs and runs, and publishes the release with the three
+files.
+
 ## Quick start
 
 ```sh

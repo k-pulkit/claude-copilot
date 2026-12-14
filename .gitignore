@@ -2,3 +2,4 @@
 __pycache__/
 bench/runs/
 bench/proxy.log
+dist/
