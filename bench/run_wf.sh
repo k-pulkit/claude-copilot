@@ -26,6 +26,6 @@ start=$(date +%s)
     ANTHROPIC_DEFAULT_SONNET_MODEL="$main" \
     ANTHROPIC_DEFAULT_HAIKU_MODEL="$small" \
     timeout 1200 claude -p "$task" --output-format stream-json --verbose --permission-mode acceptEdits \
-      --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite,Bash(python3:*),Bash(git:*),Bash(ls:*),Bash(cat:*),Bash(mkdir:*),Bash(/private/tmp/claude-501/s/026046292965/scratchpad/haiku/home/bin/cognitune:*),Bash(~/.cognitune/bin/cognitune:*)" \
+      --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite,Bash(python3:*),Bash(git:*),Bash(ls:*),Bash(cat:*),Bash(mkdir:*),Bash(~/.cognitune/bin/cognitune:*)" \
       --strict-mcp-config --max-turns 80 > stream.jsonl 2> stderr.txt )
 echo "secs=$(( $(date +%s) - start ))"

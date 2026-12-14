@@ -45,7 +45,7 @@ Before every change, your settings file is copied to `settings.json.bak-<time>`.
 Needs macOS or Linux and a GitHub Copilot plan.
 
 ```sh
-git clone git@github.com:k-pulkit/claude-copilot.git ~/Dev/claude-copilot
+git clone https://github.com/k-pulkit/claude-copilot.git ~/Dev/claude-copilot
 ~/Dev/claude-copilot/setup.sh
 ```
 
@@ -61,11 +61,10 @@ Each release on the [Releases page](https://github.com/k-pulkit/claude-copilot/r
 - `claude_copilot-<version>.tar.gz`: the source package
 - `claude-copilot-<version>.zip`: the whole repo, including `bench/` and `setup.sh`
 
-Install a version straight from the tag (the repo is private, so this uses your GitHub SSH
-access):
+Install a version straight from the tag:
 
 ```sh
-uv tool install git+ssh://git@github.com/k-pulkit/claude-copilot.git@v0.1.0
+uv tool install git+https://github.com/k-pulkit/claude-copilot@v0.1.0
 ```
 
 Or download the wheel and install that file:
